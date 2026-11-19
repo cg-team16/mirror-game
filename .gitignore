@@ -1,0 +1,26 @@
+# Visual Studio / CMake
+.vs/
+.vscode/
+CMakeUserPresets.json
+CMakeFiles/
+CMakeCache.txt
+out/
+build/
+dist/
+*.user
+*.suo
+*.VC.db
+*.obj
+*.pdb
+*.ilk
+*.exe
+*.dll
+
+# 개인 파일과 원본 강의 자료
+.env
+.env.*
+Thumbs.db
+.DS_Store
+/docs/reference/local/
+/Program.zip
+/Report.pdf

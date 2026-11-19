@@ -1,0 +1,47 @@
+cmake_minimum_required(VERSION 3.25)
+
+# 컴파일 단계의 디버그 정보를 객체 파일에 넣어 공유 PDB 의존성을 줄인다.
+set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Debug,RelWithDebInfo>:Embedded>")
+project(TheLittlePrince LANGUAGES CXX)
+
+if(NOT WIN32 OR NOT MSVC)
+    message(FATAL_ERROR "Build with MSVC on Windows using a Windows preset.")
+endif()
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+    message(FATAL_ERROR "Use the x64 Native Tools Command Prompt for Visual Studio.")
+endif()
+
+# CRT를 실행파일에 정적으로 연결해 제출 PC의 추가 설치를 줄인다.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+set(CMAKE_CXX_EXTENSIONS OFF)
+add_compile_options(/W4 /utf-8 /permissive-)
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+
+add_library(OpenGlHost STATIC src/platform/OpenGlHost.cpp)
+target_compile_features(OpenGlHost PUBLIC cxx_std_17)
+target_include_directories(OpenGlHost PUBLIC src)
+target_link_libraries(OpenGlHost PRIVATE opengl32 gdi32 user32)
+
+add_executable(TheLittlePrince WIN32 src/app/main.cpp)
+target_link_libraries(TheLittlePrince PRIVATE OpenGlHost)
+add_executable(SorModeler WIN32 tools/sor_modeler/main.cpp)
+target_link_libraries(SorModeler PRIVATE OpenGlHost)
+
+# 자산만 exe 옆에 복사한다. docs 경로는 런타임에서 쓰지 않는다.
+add_custom_target(StageAssets
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets"
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory
+        "${CMAKE_SOURCE_DIR}/assets" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets"
+    VERBATIM
+)
+add_dependencies(TheLittlePrince StageAssets)
+add_dependencies(SorModeler StageAssets)
+
+# 제출 폴더에는 실행 파일, 런타임 데이터, 원본 C++ 코드만 모은다.
+install(TARGETS TheLittlePrince SorModeler RUNTIME DESTINATION Bin)
+install(DIRECTORY assets/ DESTINATION Bin/assets
+    FILES_MATCHING PATTERN "*.dat" PATTERN "*.bmp"
+)
+install(DIRECTORY src tools DESTINATION Source
+    FILES_MATCHING PATTERN "*.cpp" PATTERN "*.h"
+)

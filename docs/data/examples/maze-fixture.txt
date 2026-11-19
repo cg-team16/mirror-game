@@ -1,0 +1,18 @@
+MAZE_FIXTURE 1
+# 팀 교환용 고정 미로
+# 셀 크기 3 m, 원점은 북서쪽 모서리
+rows 3
+cols 3
+entrance 0 0
+exit 2 2 East
+walls
+11 9 3
+8 4 2
+12 5 4
+
+# id model role x y z yawDegrees scale solidRadius
+objects 4
+1 Rose Rose 1.5 0 4.5 0 1 0
+2 Star Star 7.5 0 1.5 0 1 0
+3 Hat Hat 4.5 0 7.5 0 1 0
+4 LampPost LampObstacle 4.5 0 4.5 0 1 0.30

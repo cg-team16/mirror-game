@@ -1,2 +1,45 @@
-# the-little-prince
-Computer Graphics Final Project : Escape Mirror
+# Escape Mirror
+
+어린 왕자가 우주 속 행성의 정원 미로를 탐험하는 1인칭 OpenGL 게임이다. 입구에서 출발해 장미, 별, 모자를 모두 모으면 출구가 열리고, 열린 출구를 통과하면 탈출에 성공한다. 달과 가로등으로 공간을 밝히고, 별이 박힌 어두운 하늘, 화성 모래 같은 바닥, 정원 벽으로 행성의 분위기를 만든다.
+
+현재 저장소는 네 역할이 같은 환경에서 작업을 시작하기 위한 초기 상태다. C++/OpenGL 창을 확인하는 `TheLittlePrince.exe`와 `SorModeler.exe`, 공통 데이터 타입 및 통합 규격을 제공한다. 게임 기능과 모델링 기능은 아래 역할별 브랜치에서 개발한다.
+
+[팀 개발·통합 가이드 PDF](docs/reference/escape_mirror_team_guide.pdf)에 팀원이 시작할 때 필요한 규칙과 자료를 모았다.
+
+## 시작하기
+
+Windows x64에서 Visual Studio의 **Desktop development with C++** 워크로드를 설치한다. 저장소를 클론한 뒤 **x64 Native Tools Command Prompt for VS**에서 실행한다.
+
+~~~powershell
+git clone https://github.com/cg-the-little-prince/the-little-prince.git
+cd the-little-prince
+git switch develop
+git pull --ff-only origin develop
+cmake --preset windows-debug
+cmake --build --preset windows-debug
+~~~
+
+`out/build/windows-debug/bin/`에 두 실행 파일이 생성된다. 게임은 삼각형, 모델러는 2D 좌표축을 표시한다. 자세한 설치, IDE 설정, 오류 대응은 [개발 환경](docs/environment.md)을 따른다.
+
+## 역할과 브랜치
+
+| 역할 | 작업 브랜치 | 담당 결과물 |
+| --- | --- | --- |
+| ① SOR 모델러 | `feat/sor-modeler` | 모델러 EXE, SOR 모델 3~4개, 공통 `.dat` 로더 |
+| ② 미로 월드 | `feat/maze-world` | 벽·바닥·하늘 렌더링, 조명·재질·텍스처, SOR 객체 배치 렌더링 |
+| ③ 플레이어 및 카메라 | `feat/player-camera` | 1인칭 카메라·원근 투영, 키보드/마우스 조작, 벽과 가로등 충돌 |
+| ④ 통합 및 게임 로직 · `spicyholy` | `feat/game-integration` | 미로 생성, 아이템·장애물 역할 부여, 시작·진행·탈출, 최종 게임 EXE |
+
+작업 시작마다 `develop`을 pull하고 최신 변경을 자기 기능 브랜치에 반영한다. 팀원은 자기 기능 브랜치로 push하고 `develop` 대상으로 PR을 연다. `docs`와 `test`는 팀장이 관리한다. `main`에는 팀장 `spicyholy`가 검증한 완성 상태를 `develop`에서 PR로 반영한다. 커밋은 기능 단위로 나누고 `feat(maze): generate a seeded layout`처럼 작성한다. 자세한 절차는 [협업과 제출](docs/workflow.md)에 있다.
+
+## 문서
+
+| 항목 | 확인할 내용 |
+| --- | --- |
+| [PRD](docs/prd/README.md) | 게임 흐름, 역할별 완료 기준, 시각 방향 |
+| [아키텍처](docs/architecture/README.md) · [ADR](docs/adr/README.md) | 책임·의존성, 아키텍처 결정과 변경 절차 |
+| [데이터 계약](docs/data/README.md) · [API](docs/api/README.md) | SOR `.dat`, 미로 배열, 좌표계·크기, 컴포넌트 계약 |
+| [인수인계](docs/handoff/README.md) · [레퍼런스](docs/reference/README.md) | 역할별 전달물, 참고 자료와 교환 데이터의 위치 |
+| [E2E 검증](docs/test/README.md) · [협업과 제출](docs/workflow.md) | 설치부터 배포까지 확인할 순서 |
+
+실행 데이터는 `assets/`에 둔다. 팀 교환용 샘플과 기준은 `docs/data/`, 과제 설명과 시각 레퍼런스의 목록은 `docs/reference/`에 둔다.
