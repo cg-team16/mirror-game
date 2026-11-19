@@ -23,12 +23,12 @@ cmake --build --preset windows-debug
 
 ## 역할과 브랜치
 
-| 역할 | 작업 브랜치 | 담당 결과물 |
-| --- | --- | --- |
-| ① SOR 모델러 | `feat/sor-modeler` | 모델러 EXE, SOR 모델 3~4개, 공통 `.dat` 로더 |
-| ② 미로 월드 | `feat/maze-world` | 벽·바닥·하늘 렌더링, 조명·재질·텍스처, SOR 객체 배치 렌더링 |
-| ③ 플레이어 및 카메라 | `feat/player-camera` | 1인칭 카메라·원근 투영, 키보드/마우스 조작, 벽과 가로등 충돌 |
-| ④ 통합 및 게임 로직 · `spicyholy` | `feat/game-integration` | 미로 생성, 아이템·장애물 역할 부여, 시작·진행·탈출, 최종 게임 EXE |
+| 역할 | 작업 브랜치 | 작업 디렉토리 | 담당 결과물 |
+| --- | --- | --- | --- |
+| ① SOR 모델러 | `feat/sor-modeler` | [tools/sor_modeler/](tools/sor_modeler/README.md) · 공용 `.dat` 로더는 [src/shared/](src/shared/README.md) | 모델러 EXE, SOR 모델 3~4개, 공통 `.dat` 로더 |
+| ② 미로 월드 | `feat/maze-world` | [src/world/](src/world/README.md) | 벽·바닥·하늘 렌더링, 조명·재질·텍스처, SOR 객체 배치 렌더링 |
+| ③ 플레이어 및 카메라 | `feat/player-camera` | [src/player/](src/player/README.md) | 1인칭 카메라·원근 투영, 키보드/마우스 조작, 벽과 가로등 충돌 |
+| ④ 통합 및 게임 로직 · `spicyholy` | `feat/game-integration` | [src/game/](src/game/README.md) · 앱 통합은 [src/app/](src/app/README.md) | 미로 생성, 아이템·장애물 역할 부여, 시작·진행·탈출, 최종 게임 EXE |
 
 작업 시작마다 `develop`을 pull하고 최신 변경을 자기 기능 브랜치에 반영한다. 팀원은 자기 기능 브랜치로 push하고 `develop` 대상으로 PR을 연다. `docs`와 `test`는 팀장이 관리한다. `main`에는 팀장 `spicyholy`가 검증한 완성 상태를 `develop`에서 PR로 반영한다. 커밋은 기능 단위로 나누고 `feat(maze): generate a seeded layout`처럼 작성한다. 자세한 절차는 [협업과 제출](docs/workflow.md)에 있다.
 
