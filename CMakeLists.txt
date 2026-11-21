@@ -32,6 +32,10 @@ target_link_libraries(TheLittlePrince PRIVATE OpenGlHost MeshIo)
 add_executable(SorModeler WIN32 tools/sor_modeler/main.cpp)
 target_link_libraries(SorModeler PRIVATE OpenGlHost MeshIo)
 
+# ① 메시 입출력 검사용 콘솔 프로그램이다. 제출용 install 대상에는 넣지 않는다.
+add_executable(MeshIoTest tools/sor_modeler/tests/MeshIoTest.cpp)
+target_link_libraries(MeshIoTest PRIVATE MeshIo)
+
 # 자산만 exe 옆에 복사한다. docs 경로는 런타임에서 쓰지 않는다.
 add_custom_target(StageAssets
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets"
