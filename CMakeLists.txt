@@ -22,10 +22,15 @@ target_compile_features(OpenGlHost PUBLIC cxx_std_17)
 target_include_directories(OpenGlHost PUBLIC src)
 target_link_libraries(OpenGlHost PRIVATE opengl32 gdi32 user32)
 
+# ① SOR_MESH v1 저장·로더. 게임과 모델러가 같은 규칙으로 .dat를 읽고 쓴다.
+add_library(MeshIo STATIC src/shared/MeshIo.cpp)
+target_compile_features(MeshIo PUBLIC cxx_std_17)
+target_include_directories(MeshIo PUBLIC src)
+
 add_executable(TheLittlePrince WIN32 src/app/main.cpp)
-target_link_libraries(TheLittlePrince PRIVATE OpenGlHost)
+target_link_libraries(TheLittlePrince PRIVATE OpenGlHost MeshIo)
 add_executable(SorModeler WIN32 tools/sor_modeler/main.cpp)
-target_link_libraries(SorModeler PRIVATE OpenGlHost)
+target_link_libraries(SorModeler PRIVATE OpenGlHost MeshIo)
 
 # 자산만 exe 옆에 복사한다. docs 경로는 런타임에서 쓰지 않는다.
 add_custom_target(StageAssets
