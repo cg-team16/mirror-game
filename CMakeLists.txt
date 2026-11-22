@@ -41,6 +41,8 @@ target_link_libraries(SorModeler PRIVATE OpenGlHost MeshIo SorMesh)
 # ① 메시 입출력 검사용 콘솔 프로그램이다. 제출용 install 대상에는 넣지 않는다.
 add_executable(MeshIoTest tools/sor_modeler/tests/MeshIoTest.cpp)
 target_link_libraries(MeshIoTest PRIVATE MeshIo)
+add_executable(SorMeshTest tools/sor_modeler/tests/SorMeshTest.cpp)
+target_link_libraries(SorMeshTest PRIVATE SorMesh)
 
 # 자산만 exe 옆에 복사한다. docs 경로는 런타임에서 쓰지 않는다.
 add_custom_target(StageAssets
