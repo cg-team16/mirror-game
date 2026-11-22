@@ -21,6 +21,7 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 add_library(OpenGlHost STATIC
     src/platform/OpenGlHost.cpp
     src/platform/AssetPath.cpp
+    src/platform/Win32Input.cpp
 )
 target_compile_features(OpenGlHost PUBLIC cxx_std_17)
 target_include_directories(OpenGlHost PUBLIC src)
