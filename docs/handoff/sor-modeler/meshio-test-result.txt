@@ -1,0 +1,43 @@
+MeshIo 검사 폴더: C:\Users\남한얼\AppData\Local\Temp\the-little-prince-meshio-test
+
+[통과] 정상 샘플(mesh-triangle.dat과 같은 내용)을 읽는다
+        정점 3개, 삼각형 1개
+[통과] CRLF 줄바꿈, 빈 줄, 탭이 섞인 파일을 읽는다
+[통과] 첫 단어가 SOR_MESH가 아니면 거부한다
+        C:\Users\남한얼\AppData\Local\Temp\the-little-prince-meshio-test\bad-magic.dat:1 [header] 첫 단어는 SOR_MESH여야 한다 (읽은 값: 'SOR_MESHX')
+[통과] 버전 2를 거부한다
+        C:\Users\남한얼\AppData\Local\Temp\the-little-prince-meshio-test\version2.dat:1 [header] 지원하지 않는 버전이다 (읽은 값: 2, 지원: 1)
+[통과] UTF-8 BOM을 알려 준다
+        C:\Users\남한얼\AppData\Local\Temp\the-little-prince-meshio-test\bom.dat:1 [header] 파일 앞에 UTF-8 BOM이 있다. BOM 없는 UTF-8로 저장한다
+[통과] 정점이 3개보다 적으면 거부한다
+        C:\Users\남한얼\AppData\Local\Temp\the-little-prince-meshio-test\too-few.dat:2 [VERTICES] 정점은 삼각형을 만들 수 있게 3개 이상이어야 한다
+[통과] nan 좌표를 거부한다
+        C:\Users\남한얼\AppData\Local\Temp\the-little-prince-meshio-test\nan.dat:4 [VERTICES] 정점 1번: 위치에 유한하지 않은 값(nan 또는 inf)이 있다
+[통과] 길이가 0.5인 법선을 거부한다
+        C:\Users\남한얼\AppData\Local\Temp\the-little-prince-meshio-test\short-normal.dat:5 [VERTICES] 정점 2번: 법선 길이가 0.5이다. 길이는 1(오차 0.0001 이하)이어야 한다
+[통과] 소수점을 쉼표로 쓴 값을 거부한다
+        C:\Users\남한얼\AppData\Local\Temp\the-little-prince-meshio-test\comma.dat:5 [VERTICES] 정점 2번의 x 값이 숫자가 아니다. 정점마다 x y z nx ny nz 여섯 숫자가 필요하다 (읽은 값: '0,5')
+[통과] 정점 숫자가 모자라면 거부한다
+        C:\Users\남한얼\AppData\Local\Temp\the-little-prince-meshio-test\missing-number.dat:6 [VERTICES] 정점 2번의 nz 값이 숫자가 아니다. 정점마다 x y z nx ny nz 여섯 숫자가 필요하다 (읽은 값: 'TRIANGLES')
+[통과] 범위 밖 인덱스를 거부한다
+        C:\Users\남한얼\AppData\Local\Temp\the-little-prince-meshio-test\index-range.dat:7 [TRIANGLES] 삼각형 0번: 범위를 벗어난 인덱스 3. 인덱스는 0 이상 3 미만이어야 한다
+[통과] 음수 인덱스를 거부한다
+        C:\Users\남한얼\AppData\Local\Temp\the-little-prince-meshio-test\index-negative.dat:7 [TRIANGLES] 삼각형 0번의 2번째 인덱스가 0 이상의 정수가 아니다 (읽은 값: '-1')
+[통과] 같은 인덱스가 반복된 삼각형을 거부한다
+        C:\Users\남한얼\AppData\Local\Temp\the-little-prince-meshio-test\index-repeat.dat:7 [TRIANGLES] 삼각형 0번: 한 삼각형에 같은 인덱스가 반복된다 (0 1 1)
+[통과] 면적이 0인 삼각형을 거부한다
+        C:\Users\남한얼\AppData\Local\Temp\the-little-prince-meshio-test\zero-area.dat:7 [TRIANGLES] 삼각형 0번: 세 점이 한 점 또는 한 직선 위에 있어 면적이 0인 삼각형이다 (0 1 2)
+[통과] TRIANGLES 개수보다 삼각형이 적으면 거부한다
+        C:\Users\남한얼\AppData\Local\Temp\the-little-prince-meshio-test\triangle-count.dat:7 [TRIANGLES] 삼각형 1번의 1번째 인덱스가 0 이상의 정수가 아니다 (파일이 여기서 끝났다)
+[통과] 마지막 삼각형 뒤의 내용을 거부한다
+        C:\Users\남한얼\AppData\Local\Temp\the-little-prince-meshio-test\trailing.dat:8 [TRIANGLES] 마지막 삼각형 뒤에 다른 내용이 있다. TRIANGLES 개수와 실제 삼각형 수를 확인한다 (읽은 값: 'extra')
+[통과] 없는 파일은 file 오류로 알려 준다
+        C:\Users\남한얼\AppData\Local\Temp\the-little-prince-meshio-test\does-not-exist.dat [file] 파일을 열 수 없다. 경로와 파일 이름을 확인한다
+[통과] 저장한 메시를 다시 읽으면 같은 값이 나온다 (하위 폴더 자동 생성 포함)
+[통과] 저장 파일은 SOR_MESH 1 머리말, LF 줄바꿈, 소수점 '.'을 쓰고 임시 파일을 남기지 않는다
+[통과] 같은 경로에 다시 저장하면 기존 파일을 새 내용으로 바꾼다
+[통과] 규칙을 어긴 메시는 저장하지 않고 파일도 만들지 않는다
+        C:\Users\남한얼\AppData\Local\Temp\the-little-prince-meshio-test\broken.dat [TRIANGLES] 삼각형 2번: 범위를 벗어난 인덱스 9. 인덱스는 0 이상 4 미만이어야 한다
+
+결과: 통과 21개, 실패 0개
+C:\Projects\the-little-prince\out\build\windows-debug\bin\MeshIoTest.exe (process 37728) exited with code 0 (0x0).

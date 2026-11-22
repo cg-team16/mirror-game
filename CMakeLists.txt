@@ -17,15 +17,43 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_compile_options(/W4 /utf-8 /permissive-)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
-add_library(OpenGlHost STATIC src/platform/OpenGlHost.cpp)
+# 공용 플랫폼 타깃에 EXE 기준 에셋 경로를 포함해 두 실행 파일에서 사용한다.
+add_library(OpenGlHost STATIC
+    src/platform/OpenGlHost.cpp
+    src/platform/AssetPath.cpp
+    src/platform/Win32Input.cpp
+)
 target_compile_features(OpenGlHost PUBLIC cxx_std_17)
 target_include_directories(OpenGlHost PUBLIC src)
 target_link_libraries(OpenGlHost PRIVATE opengl32 gdi32 user32)
 
+# ① SOR_MESH v1 저장·로더. 게임과 모델러가 같은 규칙으로 .dat를 읽고 쓴다.
+add_library(MeshIo STATIC src/shared/MeshIo.cpp)
+target_compile_features(MeshIo PUBLIC cxx_std_17)
+target_include_directories(MeshIo PUBLIC src)
+
+
+# ① 프로파일을 Y축으로 회전해 메시를 만드는 계산 부분. 화면 코드와 분리해 따로 검사한다.
+add_library(SorMesh STATIC tools/sor_modeler/SorMesh.cpp tools/sor_modeler/ModelPresets.cpp)
+target_include_directories(SorMesh PUBLIC tools/sor_modeler)
+target_link_libraries(SorMesh PUBLIC MeshIo)
+
 add_executable(TheLittlePrince WIN32 src/app/main.cpp)
-target_link_libraries(TheLittlePrince PRIVATE OpenGlHost)
-add_executable(SorModeler WIN32 tools/sor_modeler/main.cpp)
-target_link_libraries(SorModeler PRIVATE OpenGlHost)
+target_link_libraries(TheLittlePrince PRIVATE OpenGlHost MeshIo)
+# 모델러는 공용 창에 편집 상태와 그리기를 연결한다. 파일 저장 대화상자는 Windows 공용 대화상자를 쓴다.
+add_executable(SorModeler WIN32
+    tools/sor_modeler/main.cpp
+    tools/sor_modeler/ModelerView.cpp
+    tools/sor_modeler/ProfileEditor.cpp
+    tools/sor_modeler/ProfileViewport.cpp
+)
+target_link_libraries(SorModeler PRIVATE OpenGlHost MeshIo SorMesh comdlg32)
+
+# ① 메시 입출력 검사용 콘솔 프로그램이다. 제출용 install 대상에는 넣지 않는다.
+add_executable(MeshIoTest tools/sor_modeler/tests/MeshIoTest.cpp)
+target_link_libraries(MeshIoTest PRIVATE MeshIo)
+add_executable(SorMeshTest tools/sor_modeler/tests/SorMeshTest.cpp)
+target_link_libraries(SorMeshTest PRIVATE SorMesh)
 
 # 자산만 exe 옆에 복사한다. docs 경로는 런타임에서 쓰지 않는다.
 add_custom_target(StageAssets
