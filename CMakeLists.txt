@@ -17,7 +17,11 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_compile_options(/W4 /utf-8 /permissive-)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
-add_library(OpenGlHost STATIC src/platform/OpenGlHost.cpp)
+# 공용 플랫폼 타깃에 EXE 기준 에셋 경로를 포함해 두 실행 파일에서 사용한다.
+add_library(OpenGlHost STATIC
+    src/platform/OpenGlHost.cpp
+    src/platform/AssetPath.cpp
+)
 target_compile_features(OpenGlHost PUBLIC cxx_std_17)
 target_include_directories(OpenGlHost PUBLIC src)
 target_link_libraries(OpenGlHost PRIVATE opengl32 gdi32 user32)
