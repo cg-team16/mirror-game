@@ -27,14 +27,22 @@ add_library(MeshIo STATIC src/shared/MeshIo.cpp)
 target_compile_features(MeshIo PUBLIC cxx_std_17)
 target_include_directories(MeshIo PUBLIC src)
 
+
+# ① 프로파일을 Y축으로 회전해 메시를 만드는 계산 부분. 화면 코드와 분리해 따로 검사한다.
+add_library(SorMesh STATIC tools/sor_modeler/SorMesh.cpp tools/sor_modeler/ModelPresets.cpp)
+target_include_directories(SorMesh PUBLIC tools/sor_modeler)
+target_link_libraries(SorMesh PUBLIC MeshIo)
+
 add_executable(TheLittlePrince WIN32 src/app/main.cpp)
 target_link_libraries(TheLittlePrince PRIVATE OpenGlHost MeshIo)
-add_executable(SorModeler WIN32 tools/sor_modeler/main.cpp)
-target_link_libraries(SorModeler PRIVATE OpenGlHost MeshIo)
+add_executable(SorModeler WIN32 tools/sor_modeler/main.cpp tools/sor_modeler/ModelerView.cpp)
+target_link_libraries(SorModeler PRIVATE OpenGlHost MeshIo SorMesh)
 
 # ① 메시 입출력 검사용 콘솔 프로그램이다. 제출용 install 대상에는 넣지 않는다.
 add_executable(MeshIoTest tools/sor_modeler/tests/MeshIoTest.cpp)
 target_link_libraries(MeshIoTest PRIVATE MeshIo)
+add_executable(SorMeshTest tools/sor_modeler/tests/SorMeshTest.cpp)
+target_link_libraries(SorMeshTest PRIVATE SorMesh)
 
 # 자산만 exe 옆에 복사한다. docs 경로는 런타임에서 쓰지 않는다.
 add_custom_target(StageAssets

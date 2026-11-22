@@ -4,8 +4,8 @@
 | --- | --- |
 | 보내는 역할 → 받는 역할 | ① SOR 모델러 → ② 미로 월드(로더 사용), ④ 통합(오류 전달·검증) |
 | 형식 버전 | `SOR_MESH 1` · [메시 형식](../../data/mesh-format.md) |
-| 브랜치·커밋 | `feat/sor-modeler` · `afc3038` 로더·저장, `e2fd2cf` 로더 검사 · PR #1 |
-| 이번 전달 범위 | 공용 `.dat` 로더·저장과 검사 결과. SOR로 생성한 메시 샘플과 최종 모델 4개는 다음 전달에 포함한다. |
+| 브랜치·커밋 | `feat/sor-modeler` · PR #1 공용 로더·저장(`afc3038`, `e2fd2cf`) · PR #2 SOR 메시 생성과 모델 4개(`8cf4d59` 선택 기능, `508a6f0` 모델 설정·미리보기·내보내기, `0b0ca72` 메시 검사, `5e58601` 모델 파일) |
+| 이번 전달 범위 | PR #1: 공용 `.dat` 로더·저장과 검사 결과. PR #2: 프로파일 → Y축 회전 → 인덱스 → 법선 계산, 모델 4개(`assets/models/`), 모델러 미리보기·내보내기, 검사 결과 |
 
 이 폴더는 팀원이 읽고 확인하는 자료다. 게임과 모델러는 실행 중에 이 폴더를 읽지 않는다. 실행용 모델은 [`assets/models/`](../../../assets/README.md)에 둔다.
 
@@ -17,6 +17,12 @@
 | 로더 검사 프로그램 | `tools/sor_modeler/tests/MeshIoTest.cpp` · CMake 타깃 `MeshIoTest` | 정상 파일, 규칙을 어긴 파일, 저장·재로딩을 21가지로 검사 |
 | 검사 실행 기록 | [meshio-test-result.txt](meshio-test-result.txt) | Windows x64 · MSVC · windows-debug에서 실행한 출력 |
 | 유효한 최소 샘플 | [docs/data/examples/mesh-triangle.dat](../../data/examples/mesh-triangle.dat) | 형식 확인용 삼각형 1개 |
+| SOR 메시 생성 | `tools/sor_modeler/SorMesh.h`, `SorMesh.cpp` · CMake 타깃 `SorMesh` | 프로파일 점 (r, y)를 Y축으로 돌려 정점·삼각형 인덱스·단위 법선을 만든다. 별 단면, 둘레 물결, 세우기 선택 기능 |
+| 모델 설정 | `tools/sor_modeler/ModelPresets.h`, `ModelPresets.cpp` | 장미·별·모자·가로등의 프로파일, 회전 간격, 선택 기능, 치수 상한 |
+| 실행 모델 4개 | `assets/models/rose.dat`, `star.dat`, `hat.dat`, `lamp.dat` | 게임이 읽는 최종 메시. `SorModeler.exe --export assets\models`로 만든다. |
+| 메시 검사 프로그램 | `tools/sor_modeler/tests/SorMeshTest.cpp` · CMake 타깃 `SorMeshTest` | 회전 공식, 면 방향, 법선, 모서리 분할, 선택 기능, 모델 4개의 치수·원점을 30가지로 검사 |
+| 메시 검사 기록 | [sormesh-test-result.txt](sormesh-test-result.txt) | Windows x64 · MSVC · windows-debug에서 실행한 출력 |
+| 모델 미리보기 | [sor-models-preview.png](sor-models-preview.png) | 모델러 3D 미리보기(위: 20도, 아래: 75도에서 본 모습) |
 
 모델러 EXE는 `.gitignore`가 `*.exe`를 제외하므로 저장소에 넣지 않는다. 각자 빌드한 뒤 `out/build/windows-debug/bin/`에서 실행한다.
 
@@ -47,6 +53,11 @@ if (!prince::LoadMeshFile(assetFolder / "models" / "rose.dat", roseMesh, error))
 | 로더 규칙 | `cmake --build --preset windows-debug` 후 `out\build\windows-debug\bin\MeshIoTest.exe` 실행 | 마지막 줄 `결과: 통과 21개, 실패 0개`, 종료 코드 0 |
 | 최소 샘플 | 검사 코드에서 `mesh-triangle.dat`를 `LoadMeshFile`로 읽는다 | `true`, 정점 3개, 삼각형 1개 |
 | 잘못된 파일 | 법선 길이를 0.5로 바꾼 파일을 읽는다 | `false`, `...:5 [VERTICES] 정점 2번: 법선 길이가 0.5이다...`, 기존 메시 유지 |
+| SOR 메시 생성 | `out\build\windows-debug\bin\SorMeshTest.exe` 실행 | 마지막 줄 `결과: 통과 30개, 실패 0개`, 종료 코드 0 |
+| 모델 내보내기 | 저장소 루트에서 `out\build\windows-debug\bin\SorModeler.exe --export assets\models` | `내보내기 완료` 창에 네 모델의 정점·삼각형 수(아래 표와 같음) |
+| 모델 읽기 | 게임에서 `assets/models/*.dat`를 `LoadMeshFile`로 읽는다 | 모두 `true`, 정점·삼각형 수가 아래 표와 같다 |
+
+![모델 4개 미리보기](sor-models-preview.png)
 
 ## ②가 모델을 바닥에 올릴 때의 규칙
 
@@ -55,17 +66,21 @@ if (!prince::LoadMeshFile(assetFolder / "models" / "rose.dat", roseMesh, error))
 - 모델 행렬은 `T * R_y * S`이고 배율 1.0이 아래 기준 크기다.
 - 삼각형은 바깥에서 보아 반시계 방향이다. `glFrontFace(GL_CCW)`의 앞면과 같아 후면 제거를 켜도 된다. 법선은 길이 1이므로 조명에 그대로 쓴다.
 
-| 파일 | 모델 ID / 역할 | 최대 반경 | 최대 높이 | 참고 |
-| --- | --- | ---: | ---: | --- |
-| `rose.dat` | `Rose` / `Rose` | 0.30 m | 0.75 m | 수집 비트 1 |
-| `star.dat` | `Star` / `Star` | 0.30 m | 0.65 m | 수집 비트 2 |
-| `hat.dat` | `Hat` / `Hat` | 0.35 m | 0.45 m | 수집 비트 4 |
-| `lamp.dat` | `LampPost` / `LampObstacle` | 0.30 m | 1.80 m | 충돌 반경 0.30 m, 광원 로컬 Y 1.65 m |
+| 파일 | 모델 ID / 역할 | 최대 반경 | 최대 높이 | 실제 반경 / 높이 | 정점 / 삼각형 | 회전 간격 | 참고 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `rose.dat` | `Rose` / `Rose` | 0.30 m | 0.75 m | 0.205 / 0.747 m | 5402 / 7632 | 5도 | 수집 비트 1. 가는 줄기, 가시 3개, 엇갈린 잎 2장, 꽃잎 5장 |
+| `star.dat` | `Star` / `Star` | 0.30 m | 0.65 m | 0.276 / 0.525 m | 172 / 340 | 36도 | 수집 비트 2. 꼭짓점 5개 별을 세운 모양(앞뒤 두께 0.13 m) |
+| `hat.dat` | `Hat` / `Hat` | 0.35 m | 0.45 m | 0.342 / 0.288 m | 938 / 1368 | 10도 | 수집 비트 4. 양옆이 말린 챙, 앞뒤로 긴 크라운 |
+| `lamp.dat` | `LampPost` / `LampObstacle` | 0.30 m | 1.80 m | 0.240 / 1.800 m | 200 / 252 | 60도 | 충돌 반경 0.30 m, 광원 로컬 Y 1.65 m(육각 랜턴 유리 부분 안) |
+
+- 장미는 줄기 끝(반경 1.25 cm)이 원점에 닿는다. 꽃잎 5장과 잎이 둘레에 고르게 퍼져 있지 않아 전체 범위의 가운데는 축에서 약 9 mm 벗어나지만, 회전축과 바닥 접점 중심은 원점이다. `R_y`로 돌리면 줄기를 축으로 돈다.
+- 별은 회전체를 세운 모델이라 앞(+Z)에서 보면 별 모양이다. 아래 두 꼭짓점이 바닥에 닿는다.
+- `SOR_MESH 1`에는 색이 없어 모델마다 재질 하나로 그린다. 장미 꽃과 줄기의 색을 나누려면 ②·④와 방법(높이로 색 구분, 파일 분리 등)을 정한다.
 
 ## 다음 전달 예정
 
 | 전달 | 내용 |
 | --- | --- |
-| SOR 메시 생성 | 프로파일 → Y축 회전 → 인덱스 → 법선 계산(`tools/sor_modeler/SorMesh`)과 생성 샘플(원기둥, 구, 72° 별 보석)을 이 폴더의 `samples/`에 추가한다. |
-| 모델러 화면 | 3D 미리보기, 점 입력·편집, 각도 변경, 저장. 입력은 `OpenGlHost` 입력 콜백을 ③·팀장과 합의한 뒤 연결한다. |
-| 최종 모델 | 팀이 합의한 형태의 `rose`, `star`, `hat`, `lamp`를 `assets/models/`에 넣고 이 문서를 갱신한다. |
+| 모델러 입력 | 마우스로 프로파일 점 추가·이동·삭제, 회전 간격 입력, 저장. 지금은 모델 4개와 회전 간격을 자동으로 바꿔 보여 준다. 입력은 `OpenGlHost` 입력 콜백을 ③·팀장과 합의한 뒤 연결한다. |
+| 곡선 프로파일 | 입력한 점을 Bezier 또는 Spline으로 보간해 프로파일을 만든다(과제의 가산점 항목). |
+| 모델 형태 확정 | 미리보기를 팀이 확인한 뒤 고칠 점을 반영해 다시 내보내고 이 문서의 표를 갱신한다. |
