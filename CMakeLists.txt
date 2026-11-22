@@ -40,8 +40,14 @@ target_link_libraries(SorMesh PUBLIC MeshIo)
 
 add_executable(TheLittlePrince WIN32 src/app/main.cpp)
 target_link_libraries(TheLittlePrince PRIVATE OpenGlHost MeshIo)
-add_executable(SorModeler WIN32 tools/sor_modeler/main.cpp tools/sor_modeler/ModelerView.cpp)
-target_link_libraries(SorModeler PRIVATE OpenGlHost MeshIo SorMesh)
+# 모델러는 공용 창에 편집 상태와 그리기를 연결한다. 파일 저장 대화상자는 Windows 공용 대화상자를 쓴다.
+add_executable(SorModeler WIN32
+    tools/sor_modeler/main.cpp
+    tools/sor_modeler/ModelerView.cpp
+    tools/sor_modeler/ProfileEditor.cpp
+    tools/sor_modeler/ProfileViewport.cpp
+)
+target_link_libraries(SorModeler PRIVATE OpenGlHost MeshIo SorMesh comdlg32)
 
 # ① 메시 입출력 검사용 콘솔 프로그램이다. 제출용 install 대상에는 넣지 않는다.
 add_executable(MeshIoTest tools/sor_modeler/tests/MeshIoTest.cpp)

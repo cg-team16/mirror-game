@@ -16,33 +16,6 @@ namespace {
 constexpr double Pi = 3.14159265358979323846;
 constexpr double GridSpacing = 0.1;  // 두 화면 모두 10 cm 간격으로 바닥 격자를 그린다.
 
-// 프로파일이 차지하는 범위(미터). 2D 화면의 확대 정도와 3D 카메라 거리를 정할 때 쓴다.
-struct ProfileBounds {
-    float maxRadius = 0.1f;
-    float minHeight = 0.0f;
-    float maxHeight = 0.1f;
-};
-
-ProfileBounds MeasureProfile(const std::vector<ProfilePoint>& profile)
-{
-    ProfileBounds bounds;
-    if (profile.empty()) {
-        return bounds;
-    }
-    bounds.maxRadius = 0.0f;
-    bounds.minHeight = profile.front().height;
-    bounds.maxHeight = profile.front().height;
-    for (const ProfilePoint& point : profile) {
-        bounds.maxRadius = std::max(bounds.maxRadius, point.radius);
-        bounds.minHeight = std::min(bounds.minHeight, point.height);
-        bounds.maxHeight = std::max(bounds.maxHeight, point.height);
-    }
-    // 점이 한두 개뿐이어도 화면 배율이 무한히 커지지 않도록 최소 크기를 둔다.
-    bounds.maxRadius = std::max(bounds.maxRadius, 0.05f);
-    bounds.maxHeight = std::max(bounds.maxHeight, bounds.minHeight + 0.05f);
-    return bounds;
-}
-
 // 3D 화면은 프로파일이 아니라 완성된 메시의 범위에 카메라를 맞춘다. 세운 별처럼 메시가 프로파일과 다른 방향일 수 있다.
 ProfileBounds MeasureMeshBounds(const MeshData& mesh)
 {
@@ -67,28 +40,15 @@ void ClearRegion(int x, int y, int width, int height, float red, float green, fl
 
 // ---- 왼쪽: 2D 프로파일 화면 ------------------------------------------------------------
 
-void DrawProfileView(int width, int height, const std::vector<ProfilePoint>& profile, const ProfileBounds& bounds)
+void DrawProfileView(const ProfileViewport& viewport, const std::vector<ProfilePoint>& profile,
+                     std::optional<std::size_t> selectedPoint)
 {
-    // 미터 좌표를 그대로 쓰는 직교 투영이다. 회전축(r = 0)을 가운데 두고 거울상까지 보이게 범위를 잡는다.
-    const double margin = 0.1 * (bounds.maxHeight - bounds.minHeight) + 0.05;
-    double right = bounds.maxRadius * 1.2 + 0.05;
-    double left = -right;
-    double bottom = bounds.minHeight - margin;
-    double top = bounds.maxHeight + margin;
-
-    // 화면 비율과 내용 비율이 다르면 모자란 쪽 범위를 넓힌다. 그래야 가로 1 m와 세로 1 m가 같은 길이로 보인다.
-    // (수업 Prac03: 뷰포트와 glOrtho 범위의 비율을 맞춰 왜곡을 막는 방법)
-    const double viewAspect = static_cast<double>(width) / height;
-    if (viewAspect > (right - left) / (top - bottom)) {
-        const double half = (top - bottom) * viewAspect * 0.5;
-        left = -half;
-        right = half;
-    } else {
-        const double middle = (top + bottom) * 0.5;
-        const double half = (right - left) / viewAspect * 0.5;
-        bottom = middle - half;
-        top = middle + half;
-    }
+    // 클릭에서 사용한 픽셀 배율과 중심 높이로 같은 직교 투영 범위를 만든다.
+    const double right = viewport.width * 0.5 / viewport.pixelsPerMeter;
+    const double left = -right;
+    const double halfHeight = viewport.height * 0.5 / viewport.pixelsPerMeter;
+    const double bottom = viewport.centerHeight - halfHeight;
+    const double top = viewport.centerHeight + halfHeight;
 
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
@@ -150,6 +110,16 @@ void DrawProfileView(int width, int height, const std::vector<ProfilePoint>& pro
         glVertex2f(point.radius, point.height);
     }
     glEnd();
+
+    // 선택된 점을 크게 표시해 클릭 위치와 드래그 대상을 바로 확인할 수 있게 한다.
+    if (selectedPoint && *selectedPoint < profile.size()) {
+        const ProfilePoint& point = profile[*selectedPoint];
+        glPointSize(11.0f);
+        glColor3f(0.35f, 0.84f, 1.0f);
+        glBegin(GL_POINTS);
+        glVertex2f(point.radius, point.height);
+        glEnd();
+    }
     glLineWidth(1.0f);
     glPointSize(1.0f);
 }
@@ -300,16 +270,23 @@ void DrawModelerView(int width, int height, const ModelerViewState& state)
     if (width <= 0 || height <= 0) {
         return;
     }
-    const int profileWidth = width * 2 / 5;
+    const int profileWidth = ProfilePanelWidth(width);
     const int previewWidth = width - profileWidth;
-    const ProfileBounds bounds = state.profile != nullptr ? MeasureProfile(*state.profile) : ProfileBounds{};
 
     ClearRegion(0, 0, profileWidth, height, 0.06f, 0.09f, 0.15f);
     ClearRegion(profileWidth, 0, previewWidth, height, 0.03f, 0.04f, 0.08f);
 
-    if (state.profile != nullptr) {
+    if (state.profile != nullptr && profileWidth > 0) {
+        ProfileViewport viewport;
+        if (state.profileViewport != nullptr && state.profileViewport->width == profileWidth
+            && state.profileViewport->height == height) {
+            viewport = *state.profileViewport;
+        } else {
+            // 편집기 없이 그림만 요청한 경우에는 지금 표시할 점 전체에 화면을 맞춘다.
+            viewport = MakeProfileViewport(width, height, MeasureProfileBounds(*state.profile));
+        }
         glViewport(0, 0, profileWidth, height);
-        DrawProfileView(profileWidth, height, *state.profile, bounds);
+        DrawProfileView(viewport, *state.profile, state.selectedPoint);
     }
 
     if (state.mesh != nullptr && !state.mesh->triangles.empty()) {
