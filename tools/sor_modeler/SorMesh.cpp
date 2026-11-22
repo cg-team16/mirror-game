@@ -141,7 +141,66 @@ struct Ring {
     std::uint32_t VertexAt(std::uint32_t slice) const { return onAxis ? first : first + slice; }
 };
 
-Ring AddRing(MeshData& mesh, const ProfilePoint& point, int stepDegrees, std::uint32_t slices)
+// 한 정점의 반경 배율과 높이 증가다. 기본 회전체는 배율 1, 증가 0이다.
+struct RingShape {
+    double radiusScale = 1.0;
+    double lift = 0.0;
+};
+
+RingShape ShapeAt(const SorOptions& options, std::uint32_t slice, double theta, const ProfilePoint& point)
+{
+    RingShape shape;
+    if (options.starPoints > 0) {
+        // 별 단면 모드: 홀수 번째 분할은 안쪽 꼭짓점이라 반경을 줄인다.
+        shape.radiusScale = slice % 2 == 1 ? options.starInnerRatio : 1.0;
+        return shape;
+    }
+    for (const RingWave& wave : options.waves) {
+        if (point.height < wave.fromHeight || point.height > wave.toHeight || point.radius <= wave.minRadius) {
+            continue;
+        }
+        // 볼록한 곳 가운데 방향은 angle이 2π / count의 정수배일 때다. 가장 가까운 가운데 방향과의 차이 Δ를 구한다.
+        const double turn = wave.phaseDegrees + wave.twistDegreesPerMeter * (point.height - wave.fromHeight);
+        const double angle = theta + turn * Pi / 180.0;
+        const double period = 2.0 * Pi / wave.count;
+        const double offset = angle - period * std::round(angle / period);
+        const double x = std::fabs(offset) / (0.5 * period * wave.lobeWidth);  // 볼록한 곳 가운데 0, 가장자리 1
+        double w = 0.0;
+        if (x < 1.0) {
+            if (wave.pointedLobe) {
+                w = std::pow(1.0 - x, static_cast<double>(wave.sharpness));  // 잎: 끝이 뾰족하고 밑동이 좁다.
+            } else {
+                const double c = std::cos(0.5 * Pi * x);
+                w = std::pow(c * c, static_cast<double>(wave.sharpness));     // 둥근 물결: 사이에서 매끄럽게 0
+            }
+        }
+        // 반경은 축이 아니라 minRadius(줄기 표면)를 기준으로 줄인다. r' = minRadius + (r − minRadius) × (1 − depth × (1 − w))
+        // 숨기는 방향의 가시·잎이 줄기 표면에 붙어 남으므로 줄기에 고리 모양 홈이 파이지 않는다. minRadius가 0이면
+        // 축 기준(r' = r × (1 − depth × (1 − w)))과 같다.
+        const double current = point.radius * shape.radiusScale;
+        const double excess = std::max(0.0, current - wave.minRadius);
+        const double shaped = current - excess + excess * (1.0 - wave.radiusDepth * (1.0 - w));
+        shape.radiusScale = shaped / point.radius;
+        if (wave.lift != 0.0f) {
+            // 안쪽(minRadius)에서는 0, liftRadius에서 1이 되도록 제곱으로 부드럽게 늘린다. 챙 끝일수록 많이 말린다.
+            const double ramp = std::clamp((point.radius - wave.minRadius) / (wave.liftRadius - wave.minRadius), 0.0f, 1.0f);
+            shape.lift += wave.lift * w * ramp * ramp;
+        }
+        if (wave.tiltDegrees != 0.0f || wave.fold != 0.0f) {
+            const double radius = point.radius * shape.radiusScale;
+            const double along = radius * std::cos(offset);  // 날개 가운데 선을 따라 줄기에서 떨어진 거리
+            // 줄기 표면 바깥으로 나온 만큼만 옆 거리로 본다. 줄기에 붙은 부분은 접지 않아 고리가 물결치지 않는다.
+            const double side = std::max(0.0, radius - wave.minRadius) * std::sin(offset);
+            // 줄기 쪽(minRadius 안쪽)은 기울이지 않아 잎 밑동이 줄기 아래로 처지지 않게 한다.
+            const double reach = std::max(0.0, along - wave.minRadius);
+            shape.lift += reach * std::tan(wave.tiltDegrees * Pi / 180.0) + wave.fold * std::fabs(side);
+        }
+    }
+    return shape;
+}
+
+Ring AddRing(MeshData& mesh, const ProfilePoint& point, int stepDegrees, std::uint32_t slices,
+             const SorOptions& options)
 {
     Ring ring;
     ring.onAxis = point.radius == 0.0f;
@@ -149,11 +208,13 @@ Ring AddRing(MeshData& mesh, const ProfilePoint& point, int stepDegrees, std::ui
     const std::uint32_t count = ring.onAxis ? 1u : slices;
     for (std::uint32_t slice = 0; slice < count; ++slice) {
         const double theta = static_cast<double>(slice) * stepDegrees * Pi / 180.0;
+        const RingShape shape = ShapeAt(options, slice, theta, point);
+        const double radius = point.radius * shape.radiusScale;
         // 규격의 Y축 회전: (r, y, 0)을 θ만큼 돌리면 (r cosθ, y, −r sinθ)
         // 수업의 Y축 회전 행렬 x' = x cosθ + z sinθ, z' = −x sinθ + z cosθ에 z = 0을 넣은 것과 같다.
         MeshVertex vertex;
-        vertex.position = {static_cast<float>(point.radius * std::cos(theta)), point.height,
-                           static_cast<float>(-point.radius * std::sin(theta))};
+        vertex.position = {static_cast<float>(radius * std::cos(theta)), static_cast<float>(point.height + shape.lift),
+                           static_cast<float>(-radius * std::sin(theta))};
         mesh.vertices.push_back(vertex);
     }
     return ring;
@@ -236,7 +297,53 @@ bool ComputeNormals(MeshData& mesh, std::string& error)
     return true;
 }
 
+// ---- 선택: 세우기 ---------------------------------------------------------------------
+
+// X축 90도 회전 (x, y, z) → (x, −z, y) 다음에 Z축 90도 회전 (x, y, z) → (−y, x, z)를 적용하면
+// 두 행렬의 곱은 (x, y, z) → (z, x, y)가 된다(수업 04강: 회전 행렬의 합성). 길이와 방향(반시계)이 보존되는
+// 회전이므로 법선도 같은 식으로 돌리면 단위 길이가 유지된다.
+// 원래 메시의 0도 방향(+X) 꼭짓점이 위(+Y)를 향하고, 원래 두께 방향(Y)이 앞뒤(Z)가 된다.
+void StandUpright(MeshData& mesh)
+{
+    for (MeshVertex& vertex : mesh.vertices) {
+        const Vec3 p = vertex.position;
+        const Vec3 n = vertex.normal;
+        vertex.position = {p.z, p.x, p.y};
+        vertex.normal = {n.z, n.x, n.y};
+    }
+    // 세운 뒤에는 원점이 바닥 접점 중심이 되도록 옮긴다(동차 좌표의 이동 변환).
+    const MeshExtent extent = MeasureMesh(mesh);
+    for (MeshVertex& vertex : mesh.vertices) {
+        vertex.position.x -= extent.centerX;
+        vertex.position.y -= extent.minY;
+        vertex.position.z -= extent.centerZ;
+    }
+}
+
 }  // namespace
+
+MeshExtent MeasureMesh(const MeshData& mesh)
+{
+    MeshExtent extent;
+    if (mesh.vertices.empty()) {
+        return extent;
+    }
+    Vec3 low = mesh.vertices.front().position;
+    Vec3 high = low;
+    double maxRadius = 0.0;
+    for (const MeshVertex& vertex : mesh.vertices) {
+        const Vec3& p = vertex.position;
+        low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
+        high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
+        maxRadius = std::max(maxRadius, std::sqrt(static_cast<double>(p.x) * p.x + static_cast<double>(p.z) * p.z));
+    }
+    extent.minY = low.y;
+    extent.maxY = high.y;
+    extent.maxRadius = static_cast<float>(maxRadius);
+    extent.centerX = (low.x + high.x) * 0.5f;
+    extent.centerZ = (low.z + high.z) * 0.5f;
+    return extent;
+}
 
 bool IsValidSorStep(int stepDegrees)
 {
@@ -244,11 +351,39 @@ bool IsValidSorStep(int stepDegrees)
 }
 
 bool BuildSorMesh(const std::vector<ProfilePoint>& profile, int stepDegrees, MeshData& mesh,
-                  std::string& error)
+                  std::string& error, const SorOptions& options)
 {
     if (!IsValidSorStep(stepDegrees)) {
         error = "회전 간격 " + std::to_string(stepDegrees)
                 + "도는 쓸 수 없다. 360의 약수이면서 120도 이하여야 한다(예: 10, 15, 30, 45, 60, 72, 90, 120)";
+        return false;
+    }
+    if (options.starPoints != 0) {
+        // 별 단면은 바깥·안쪽 꼭짓점이 번갈아 와야 하므로 둘레 분할 수가 꼭짓점 수의 2배여야 한다.
+        if (options.starPoints < 3 || stepDegrees * options.starPoints * 2 != 360) {
+            error = "별 모드에서는 꼭짓점이 3개 이상이고 회전 간격이 180 / 꼭짓점 수여야 한다(꼭짓점 5개면 36도)";
+            return false;
+        }
+        if (!(options.starInnerRatio > 0.0f && options.starInnerRatio <= 1.0f)) {
+            error = "별의 안쪽 반경 비율은 0보다 크고 1 이하여야 한다";
+            return false;
+        }
+    }
+    for (std::size_t i = 0; i < options.waves.size(); ++i) {
+        const RingWave& wave = options.waves[i];
+        const bool valid = wave.count >= 1 && wave.sharpness >= 0.1f && wave.lobeWidth > 0.0f
+                           && wave.lobeWidth <= 1.0f && wave.radiusDepth >= 0.0f
+                           && wave.radiusDepth < 1.0f && wave.fromHeight <= wave.toHeight
+                           && (wave.lift == 0.0f || wave.liftRadius > wave.minRadius)
+                           && wave.tiltDegrees >= -80.0f && wave.tiltDegrees <= 80.0f;
+        if (!valid) {
+            error = "둘레 물결 " + std::to_string(i) + "번이 잘못됐다. 개수 1 이상, 뾰족함 0.1 이상, 볼록한 곳 비율 0~1, 반경 깊이 0 이상 1 미만, "
+                    "시작 높이 ≤ 끝 높이, lift를 쓰면 liftRadius > minRadius, 기울기는 −80 ~ 80도여야 한다";
+            return false;
+        }
+    }
+    if (!options.waves.empty() && options.starPoints > 0) {
+        error = "별 단면 모드와 둘레 물결은 함께 쓸 수 없다";
         return false;
     }
 
@@ -265,9 +400,10 @@ bool BuildSorMesh(const std::vector<ProfilePoint>& profile, int stepDegrees, Mes
     std::vector<Ring> ringForSegmentBelow(points.size());  // i−1 → i 선분이 위쪽 끝으로 쓰는 고리
     std::vector<Ring> ringForSegmentAbove(points.size());  // i → i+1 선분이 아래쪽 끝으로 쓰는 고리
     for (std::size_t i = 0; i < points.size(); ++i) {
-        const Ring ring = AddRing(result, points[i], stepDegrees, slices);
+        const Ring ring = AddRing(result, points[i], stepDegrees, slices, options);
         ringForSegmentBelow[i] = ring;
-        ringForSegmentAbove[i] = IsHardCorner(points, i) ? AddRing(result, points[i], stepDegrees, slices) : ring;
+        ringForSegmentAbove[i] =
+            IsHardCorner(points, i) ? AddRing(result, points[i], stepDegrees, slices, options) : ring;
     }
 
     // 3단계: 프로파일의 선분마다 위아래 고리를 삼각형으로 잇는다.
@@ -282,6 +418,11 @@ bool BuildSorMesh(const std::vector<ProfilePoint>& profile, int stepDegrees, Mes
     // 4단계: 법선 계산과 쓰지 않는 정점 정리
     if (!ComputeNormals(result, error)) {
         return false;
+    }
+
+    // 선택: 별처럼 서 있어야 하는 모델은 메시 자체를 세운다.
+    if (options.standUpright) {
+        StandUpright(result);
     }
 
     // 마지막으로 파일 규격과 같은 규칙으로 검사한다. 통과한 메시만 저장·로딩이 보장된다.
