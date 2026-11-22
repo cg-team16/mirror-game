@@ -1,9 +1,11 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX  // windows.h의 min·max 매크로가 std::min·std::max를 망가뜨리지 않게 한다.
 #include <windows.h>
+#include <commdlg.h>
 
 #include "ModelPresets.h"
 #include "ModelerView.h"
+#include "ProfileEditor.h"
 #include "SorMesh.h"
 #include "platform/OpenGlHost.h"
 #include "shared/MeshIo.h"
@@ -12,18 +14,15 @@
 #include <cmath>
 #include <filesystem>
 #include <iomanip>
-#include <limits>
 #include <sstream>
 #include <string>
-#include <vector>
+#include <utility>
 
 namespace {
 
 using prince::ModelPreset;
 
-constexpr double SecondsPerStep = 2.5;     // 회전 간격 하나를 보여 주는 시간
 constexpr double DegreesPerSecond = 40.0;  // 미리보기가 Y축으로 도는 속도
-constexpr int WireframeMinStep = 10;       // 이보다 촘촘하면 경계선이 모양을 가리므로 그리지 않는다.
 
 std::wstring Utf8ToWide(const std::string& text)
 {
@@ -93,80 +92,161 @@ int ExportPresets(const std::wstring& folderText)
     return allSaved ? 0 : 1;
 }
 
-// ---- 미리보기 ----------------------------------------------------------------------------
+// ---- 대화형 모델러 ------------------------------------------------------------------------
 
-struct ModelerState {
-    std::size_t preset = std::numeric_limits<std::size_t>::max();
-    int stepDegrees = 0;
-    prince::MeshData mesh;
-    unsigned meshVersion = 0;
-    std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
-};
+prince::ProfileEditor editor;
+bool controlDown = false;
+const auto previewStart = std::chrono::steady_clock::now();
+std::wstring lastTitle;
 
-ModelerState modeler;
-
-// 마우스 입력을 연결하기 전까지는 시간에 따라 모델과 회전 간격을 차례로 바꿔 보여 준다.
-// 각 모델은 previewSteps의 간격을 차례로 보여 주고 마지막(최종 간격)에서 다음 모델로 넘어간다.
-void PickPreset(double seconds, std::size_t& preset, int& stepDegrees)
+HWND ModelerWindow()
 {
-    const auto& presets = prince::GetModelPresets();
-    double cycle = 0.0;
-    for (const ModelPreset& model : presets) {
-        cycle += SecondsPerStep * static_cast<double>(model.previewSteps.size());
-    }
-    double t = std::fmod(seconds, cycle);
-    for (std::size_t i = 0; i < presets.size(); ++i) {
-        for (const int step : presets[i].previewSteps) {
-            if (t < SecondsPerStep) {
-                preset = i;
-                stepDegrees = step;
-                return;
-            }
-            t -= SecondsPerStep;
-        }
-    }
-    preset = 0;
-    stepDegrees = presets[0].stepDegrees;
+    // 창 핸들은 이 파일의 제목·대화상자에만 쓴다. 렌더링과 입력 루프는 공용 호스트가 관리한다.
+    const HDC context = wglGetCurrentDC();
+    return context != nullptr ? WindowFromDC(context) : nullptr;
 }
 
-// 모델이나 회전 간격이 바뀌었을 때만 메시를 다시 만든다. 결과는 VS의 출력(Output) 창에 기록한다.
-void RebuildMeshIfNeeded(std::size_t preset, int stepDegrees)
+void ShowControls()
 {
-    if (preset == modeler.preset && stepDegrees == modeler.stepDegrees) {
+    MessageBoxW(ModelerWindow(),
+                L"왼쪽 화면의 회전축 오른쪽을 클릭해 점을 추가합니다.\n"
+                L"기존 점을 끌어 옮기고, 오른쪽 클릭이나 Delete로 지웁니다.\n\n"
+                L"1~4로 장미·별·모자·가로등을 불러오고 N으로 빈 윤곽을 시작합니다.\n"
+                L"F를 누르면 현재 윤곽에 화면을 맞춥니다.\n"
+                L"← / →로 회전 간격을 바꿉니다. 별 단면은 36도로 고정됩니다.\n"
+                L"Ctrl+S로 현재 메시를 .dat 파일에 저장합니다. Esc로 닫습니다.",
+                L"SOR 모델러 사용법", MB_OK | MB_ICONINFORMATION);
+}
+
+void SaveEditedModel()
+{
+    // 키 입력이 다음 그리기보다 먼저 올 수 있으므로 저장 전에 최신 윤곽으로 메시를 만든다.
+    editor.RefreshMesh();
+    const HWND window = ModelerWindow();
+    const prince::MeshData* mesh = editor.CurrentMesh();
+    if (mesh == nullptr) {
+        const auto message = Utf8ToWide(editor.MeshError());
+        MessageBoxW(window, message.c_str(), L"저장할 메시가 없습니다", MB_OK | MB_ICONWARNING);
         return;
     }
-    modeler.preset = preset;
-    modeler.stepDegrees = stepDegrees;
 
-    const ModelPreset& model = prince::GetModelPresets()[preset];
-    std::string error;
-    std::wstring log = L"[SOR 미리보기] " + std::wstring(model.displayName) + L" · " + std::to_wstring(stepDegrees)
-                       + L"도 · ";
-    if (prince::BuildSorMesh(model.profile, stepDegrees, modeler.mesh, error, model.options)) {
-        ++modeler.meshVersion;
-        log += DescribeMesh(modeler.mesh) + L"\n";
-    } else {
-        log += L"생성 실패: " + Utf8ToWide(error) + L"\n";  // 실패하면 이전 메시를 그대로 보여 준다.
+    const ModelPreset* preset = editor.Preset();
+    const std::wstring suggested = preset != nullptr
+        ? L"edited-" + Utf8ToWide(preset->fileName)
+        : L"model.dat";
+    std::wstring pathBuffer(32768, L'\0');
+    pathBuffer.replace(0, suggested.size(), suggested);
+
+    // 저장 대화상자가 한글 파일명과 .dat 확장자를 처리한다. 같은 파일은 덮어쓰기 전에 확인한다.
+    OPENFILENAMEW dialog{};
+    dialog.lStructSize = sizeof(dialog);
+    dialog.hwndOwner = window;
+    dialog.lpstrFilter = L"SOR 메시 (*.dat)\0*.dat\0";
+    dialog.lpstrFile = pathBuffer.data();
+    dialog.nMaxFile = static_cast<DWORD>(pathBuffer.size());
+    dialog.lpstrTitle = L"SOR 메시 저장";
+    dialog.lpstrDefExt = L"dat";
+    dialog.Flags = OFN_EXPLORER | OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    if (!GetSaveFileNameW(&dialog)) {
+        const DWORD error = CommDlgExtendedError();
+        if (error != 0) {
+            const auto message = L"저장 위치를 선택할 수 없습니다. Windows 오류 " + std::to_wstring(error);
+            MessageBoxW(window, message.c_str(), L"SOR 메시 저장", MB_OK | MB_ICONERROR);
+        }
+        return;
     }
-    OutputDebugStringW(log.c_str());
+
+    const std::filesystem::path path(pathBuffer.c_str());
+    prince::MeshIoError error;
+    if (!prince::SaveMeshFile(path, *mesh, error)) {
+        const auto message = Utf8ToWide(prince::FormatMeshIoError(error));
+        MessageBoxW(window, message.c_str(), L"SOR 메시 저장 실패", MB_OK | MB_ICONERROR);
+        return;
+    }
+
+    const auto message = path.wstring() + L"\n" + DescribeMesh(*mesh);
+    MessageBoxW(window, message.c_str(), L"SOR 메시 저장 완료", MB_OK | MB_ICONINFORMATION);
+}
+
+void HandleKey(int key, bool pressed)
+{
+    if (key == VK_CONTROL) {
+        controlDown = pressed;
+        return;
+    }
+    if (!pressed) {
+        return;
+    }
+    if (key >= '1' && key <= '4') {
+        editor.LoadPreset(static_cast<std::size_t>(key - '1'));
+        return;
+    }
+
+    switch (key) {
+    case 'N':
+        editor.NewProfile();
+        break;
+    case 'F':
+        editor.FitProfile();
+        break;
+    case VK_DELETE:
+        editor.DeleteSelectedPoint();
+        break;
+    case VK_LEFT:
+        editor.ChangeStep(-1);
+        break;
+    case VK_RIGHT:
+        editor.ChangeStep(1);
+        break;
+    case 'S':
+        if (controlDown) {
+            SaveEditedModel();
+        }
+        break;
+    case VK_F1:
+        ShowControls();
+        break;
+    default:
+        break;
+    }
+}
+
+void HandleMouseButton(prince::MouseButton button, bool pressed, int x, int y)
+{
+    if (button == prince::MouseButton::Left) {
+        if (pressed) {
+            editor.BeginEdit(x, y);
+        } else {
+            editor.EndEdit();
+        }
+    } else if (button == prince::MouseButton::Right && pressed) {
+        editor.DeletePointAt(x, y);
+    }
 }
 
 void DrawFrame(int width, int height)
 {
-    const double seconds =
-        std::chrono::duration<double>(std::chrono::steady_clock::now() - modeler.start).count();
-    std::size_t preset = 0;
-    int stepDegrees = 0;
-    PickPreset(seconds, preset, stepDegrees);
-    RebuildMeshIfNeeded(preset, stepDegrees);
-
-    prince::ModelerViewState view;
-    view.profile = &prince::GetModelPresets()[modeler.preset].profile;
-    view.mesh = &modeler.mesh;
-    view.meshVersion = modeler.meshVersion;
-    view.yawDegrees = static_cast<float>(std::fmod(seconds * DegreesPerSecond, 360.0));
-    view.showWireframe = modeler.stepDegrees >= WireframeMinStep;
+    editor.Resize(width, height);
+    editor.RefreshMesh();
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - previewStart).count();
+    const auto yaw = static_cast<float>(std::fmod(seconds * DegreesPerSecond, 360.0));
+    const auto view = editor.View(yaw);
     prince::DrawModelerView(width, height, view);
+
+    // 제목에는 모델, 점 개수, 회전 간격을 표시해 편집 결과를 바로 확인할 수 있게 한다.
+    const ModelPreset* preset = editor.Preset();
+    std::wstring title = L"SOR 모델러 | ";
+    title += preset != nullptr ? preset->displayName : L"새 프로파일";
+    title += L" · " + std::to_wstring(editor.StepDegrees()) + L"°";
+    title += L" · 점 " + std::to_wstring(view.profile->size()) + L"개";
+    if (view.mesh == nullptr) {
+        title += L" · 윤곽 확인";
+    }
+    title += L" | F1 사용법";
+    if (const HWND window = ModelerWindow(); window != nullptr && title != lastTitle) {
+        SetWindowTextW(window, title.c_str());
+        lastTitle = std::move(title);
+    }
 }
 
 }
@@ -178,5 +258,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR commandLine, int)
     if (!exportFolder.empty()) {
         return ExportPresets(exportFolder);
     }
-    return prince::RunOpenGlWindow(L"SOR Modeler | 미리보기", DrawFrame);
+
+    editor.LoadPreset(0);
+    prince::OpenGlInputCallbacks callbacks;
+    callbacks.onKey = HandleKey;
+    callbacks.onMouseButton = HandleMouseButton;
+    callbacks.onCursorMove = [](int x, int y) { editor.MovePoint(x, y); };
+    callbacks.onFocusLost = [] {
+        // 창 밖으로 나가거나 저장 대화상자를 열면 이전 눌림 상태가 이어지지 않게 정리한다.
+        controlDown = false;
+        editor.EndEdit();
+    };
+    return prince::RunOpenGlWindow(L"SOR 모델러 | F1 사용법", DrawFrame, callbacks);
 }
