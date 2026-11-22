@@ -43,7 +43,7 @@ if (!prince::LoadMeshFile(assetFolder / "models" / "rose.dat", roseMesh, error))
 
 - 성공하면 `true`이고 `roseMesh`에 위치·단위 법선·삼각형 인덱스가 들어간다.
 - 실패하면 `false`이고 `roseMesh`는 호출 전 내용을 유지한다. `error`에는 경로, 1부터 센 줄 번호(파일 전체 문제는 0), 구역(`file`, `header`, `VERTICES`, `TRIANGLES`), 한국어 이유가 들어간다.
-- `assetFolder`는 EXE 옆 `assets/` 폴더다. 현재 작업 디렉토리와 무관하게 EXE 위치로 구한다([실행 에셋](../../../assets/README.md)). 이 경로를 구하는 공용 함수의 위치는 ②·④와 정한다.
+- `assetFolder`는 EXE 옆 `assets/` 폴더다. 현재 작업 디렉토리와 무관하게 EXE 위치로 구한다([실행 에셋](../../../assets/README.md)). ④가 `src/platform/AssetPath.h`의 `GetAssetFolder(pathError)`로 구해 ②에게 전달한다. [에셋 경로 API](../../api/README.md#실행-에셋-경로)
 - 저장은 `prince::SaveMeshFile(path, mesh, error)`다. 로더와 같은 규칙으로 먼저 검사하므로 잘못된 메시는 파일로 만들지 않는다.
 
 ## 확인 방법과 기대 결과
@@ -81,6 +81,6 @@ if (!prince::LoadMeshFile(assetFolder / "models" / "rose.dat", roseMesh, error))
 
 | 전달 | 내용 |
 | --- | --- |
-| 모델러 입력 | 마우스로 프로파일 점 추가·이동·삭제, 회전 간격 입력, 저장. 지금은 모델 4개와 회전 간격을 자동으로 바꿔 보여 준다. 입력은 `OpenGlHost` 입력 콜백을 ③·팀장과 합의한 뒤 연결한다. |
+| 모델러 입력 | 마우스로 프로파일 점 추가·이동·삭제, 회전 간격 입력, 저장. 지금은 모델 4개와 회전 간격을 자동으로 바꿔 보여 준다. ①이 `OpenGlInputCallbacks`의 키·버튼·커서 콜백을 등록해 편집을 연결한다. [입력 API](../../api/README.md#창과-입력) |
 | 곡선 프로파일 | 입력한 점을 Bezier 또는 Spline으로 보간해 프로파일을 만든다(과제의 가산점 항목). |
 | 모델 형태 확정 | 미리보기를 팀이 확인한 뒤 고칠 점을 반영해 다시 내보내고 이 문서의 표를 갱신한다. |

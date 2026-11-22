@@ -16,7 +16,8 @@ git merge develop
 | 브랜치 | 작업과 반영 |
 | --- | --- |
 | `feat/sor-modeler`, `feat/maze-world`, `feat/player-camera`, `feat/game-integration` | 각 담당자는 자기 브랜치에 기능 단위로 커밋·push하고 `develop` 대상 PR을 연다. |
-| `docs`, `test` | 팀장 `spicyholy`가 문서와 통합 테스트 정리를 관리한다. 팀원은 자기 기능 PR에 규격, 테스트 및 ADR 변경을 포함한다. |
+| `feat/share-func` | ④가 `src/platform/`의 공용 입력 콜백과 EXE 기준 에셋 경로를 기능별로 커밋하고 `develop` 대상 PR을 연다. |
+| `docs`, `test` | 팀장 `spicyholy`가 문서와 통합 테스트 정리를 관리한다. 공용 플랫폼의 API·ADR·인수인계 문서는 `docs`에 정리한다. 팀원은 자기 기능 PR에서 관련 규격, 검증 결과와 문서 변경을 공유한다. |
 | `develop` | 개발 통합 브랜치다. 기능·문서·테스트는 검증한 PR로 반영한다. 팀원은 직접 push하지 않는다. |
 | `main` | 최종 확정 브랜치다. 팀장만 완료된 `develop`을 대상으로 릴리스 PR을 만든다. 팀원은 직접 push하지 않는다. |
 
