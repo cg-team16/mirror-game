@@ -38,7 +38,10 @@ add_library(SorMesh STATIC tools/sor_modeler/SorMesh.cpp tools/sor_modeler/Model
 target_include_directories(SorMesh PUBLIC tools/sor_modeler)
 target_link_libraries(SorMesh PUBLIC MeshIo)
 
-add_executable(TheLittlePrince WIN32 src/app/main.cpp)
+add_executable(TheLittlePrince WIN32 
+    src/app/main.cpp
+    src/world/WorldRenderer.cpp
+)
 target_link_libraries(TheLittlePrince PRIVATE OpenGlHost MeshIo)
 # 모델러는 공용 창에 편집 상태와 그리기를 연결한다. 파일 저장 대화상자는 Windows 공용 대화상자를 쓴다.
 add_executable(SorModeler WIN32
