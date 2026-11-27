@@ -2,6 +2,7 @@
 
 #include "shared/MeshData.h"
 
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -79,5 +80,10 @@ inline constexpr std::uint8_t RoseBit = 1;
 inline constexpr std::uint8_t StarBit = 2;
 inline constexpr std::uint8_t HatBit = 4;
 inline constexpr std::uint8_t AllItems = RoseBit | StarBit | HatBit;
+
+struct CameraMatrices {
+    std::array<float, 16> view{};
+    std::array<float, 16> projection{};
+};
 
 }
