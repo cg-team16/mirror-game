@@ -58,6 +58,14 @@ target_link_libraries(MeshIoTest PRIVATE MeshIo)
 add_executable(SorMeshTest tools/sor_modeler/tests/SorMeshTest.cpp)
 target_link_libraries(SorMeshTest PRIVATE SorMesh)
 
+# ③ 입력에 따른 이동·충돌과 카메라 행렬 계산. 화면 코드와 분리해 고정 미로로 따로 검사한다.
+add_library(PlayerMotion STATIC src/player/PlayerMotion.cpp src/player/PlayerCamera.cpp)
+target_compile_features(PlayerMotion PUBLIC cxx_std_17)
+target_include_directories(PlayerMotion PUBLIC src)
+# ③ 이동·충돌 검사용 콘솔 프로그램이다. 제출용 install 대상에는 넣지 않는다.
+add_executable(PlayerMotionTest src/player/tests/PlayerMotionTest.cpp)
+target_link_libraries(PlayerMotionTest PRIVATE PlayerMotion)
+
 # 자산만 exe 옆에 복사한다. docs 경로는 런타임에서 쓰지 않는다.
 add_custom_target(StageAssets
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets"
