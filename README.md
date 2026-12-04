@@ -1,25 +1,35 @@
 # Escape Mirror
 
-어린 왕자가 우주 속 행성의 정원 미로를 탐험하는 1인칭 OpenGL 게임이다. 6×6 정원에서 장미, 별, 모자를 모으면 출구가 열리고, 문을 통과하면 카메라가 우주로 떠오른다. 달빛과 가로등 불빛으로 길을 찾고, 낮은 중력에서 점프할 수 있다.
+## 게임 시작
 
-시작 화면에서 **게임 시작** 또는 **조작법**을 선택한다. WASD로 이동하고 마우스로 시점을 바꾸며, Space로 점프하고 Esc로 종료한다. `SorModeler.exe`에서는 장미·별·모자·가로등의 2D 프로파일을 편집하고 3D 메시를 `.dat`로 내보낼 수 있다.
+게임을 이미 빌드했다면 저장소 루트에서 다음 명령을 실행한다.
+
+```powershell
+.\output\the-little-prince\TheLittlePrince.exe
+```
+
+## 새 Windows PC에서 빌드하고 실행
+
+1. Windows x64에서 Git for Windows와 Visual Studio를 설치한다. Visual Studio Installer에서 **C++를 사용한 데스크톱 개발** 워크로드를 선택하고, 설치 항목에 **MSVC x64/x86 빌드 도구**, **Windows SDK**, **Windows용 C++ CMake 도구**가 포함됐는지 확인한다. 이 프로젝트는 CMake 3.25 이상과 Ninja로 빌드한다. [Git for Windows](https://gitforwindows.org/) · [Visual Studio 설치 안내](https://learn.microsoft.com/cpp/build/cmake-projects-in-visual-studio#installation)
+2. 시작 메뉴에서 **x64 Native Tools Command Prompt for VS**를 연다. 다음 명령으로 게임 통합본이 있는 `feat/game-integration` 브랜치를 받아 빌드한다. GitHub 로그인 요청이 나오면 저장소 접근 권한이 있는 계정으로 로그인한다.
+
+   ```bat
+   git clone --branch feat/game-integration https://github.com/cg-the-little-prince/the-little-prince.git
+   cd the-little-prince
+   cmake --preset windows-release
+   cmake --build --preset windows-release --target TheLittlePrince
+   .\output\the-little-prince\TheLittlePrince.exe
+   ```
+
+빌드가 끝나면 `output/the-little-prince/`에 실행 파일과 게임에 필요한 `assets/`가 함께 생성된다. 도구 설치와 IDE 설정은 게임 통합본의 [개발 환경](https://github.com/cg-the-little-prince/the-little-prince/blob/feat/game-integration/docs/environment.md)을 참고한다.
+
+## 게임 소개
+
+어린 왕자가 우주 속 행성의 정원 미로를 탐험하는 1인칭 OpenGL 게임이다. 입구에서 출발해 장미, 별, 모자를 모두 모으면 출구가 열리고, 열린 출구를 통과하면 탈출에 성공한다. 달과 가로등으로 공간을 밝히고, 별이 박힌 어두운 하늘, 화성 모래 같은 바닥, 정원 벽으로 행성의 분위기를 만든다.
+
+`SorModeler.exe`는 장미·별·모자·가로등의 2D 프로파일과 3D 메시를 미리 보고 `.dat`로 내보낼 수 있다. 공용 입력과 실행 에셋 경로는 [플랫폼 API](docs/api/README.md)를 기준으로 역할별 기능에 연결한다.
 
 [팀 개발·통합 가이드 PDF](docs/reference/escape_mirror_team_guide.pdf)에 팀원이 시작할 때 필요한 규칙과 자료를 모았다.
-
-## 시작하기
-
-Windows x64에서 Visual Studio의 **Desktop development with C++** 워크로드를 설치한다. 저장소를 클론한 뒤 **x64 Native Tools Command Prompt for VS**에서 실행한다.
-
-~~~powershell
-git clone https://github.com/cg-the-little-prince/the-little-prince.git
-cd the-little-prince
-git switch feat/game-integration
-git pull --ff-only origin feat/game-integration
-cmake --preset windows-debug
-cmake --build --preset windows-debug
-~~~
-
-게임은 `output/the-little-prince/TheLittlePrince.exe`로 실행한다. 모델러는 `out/build/windows-debug/bin/SorModeler.exe`에 생성된다. 기본 게임은 시드 1로 미로를 생성한다. 다른 시드나 팀의 고정 미로를 실행하는 방법은 [게임 진입점](src/app/README.md)을 참고한다. 모델러 사용법은 [SOR 모델러](tools/sor_modeler/README.md)에, 설치와 오류 대응은 [개발 환경](docs/environment.md)에 있다.
 
 ## 역할과 브랜치
 
