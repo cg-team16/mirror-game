@@ -11,17 +11,17 @@
 ## 새 Windows PC에서 빌드하고 실행
 
 1. Windows x64에서 Git for Windows와 Visual Studio를 설치한다. Visual Studio Installer에서 **C++를 사용한 데스크톱 개발** 워크로드를 선택하고, 설치 항목에 **MSVC x64/x86 빌드 도구**, **Windows SDK**, **Windows용 C++ CMake 도구**가 포함됐는지 확인한다. 이 프로젝트는 CMake 3.25 이상과 Ninja로 빌드한다. [Git for Windows](https://gitforwindows.org/) · [Visual Studio 설치 안내](https://learn.microsoft.com/cpp/build/cmake-projects-in-visual-studio#installation)
-2. 시작 메뉴에서 **x64 Native Tools Command Prompt for VS**를 연다. 다음 명령으로 게임 통합본이 있는 `feat/game-integration` 브랜치를 받아 빌드한다. GitHub 로그인 요청이 나오면 저장소 접근 권한이 있는 계정으로 로그인한다.
+2. 시작 메뉴에서 **x64 Native Tools Command Prompt for VS**를 연다. 다음 명령으로 릴리스가 반영된 `main` 브랜치를 받아 빌드한다. GitHub 로그인 요청이 나오면 저장소 접근 권한이 있는 계정으로 로그인한다.
 
    ```bat
-   git clone --branch feat/game-integration https://github.com/cg-the-little-prince/the-little-prince.git
+   git clone --branch main https://github.com/cg-the-little-prince/the-little-prince.git
    cd the-little-prince
    cmake --preset windows-release
    cmake --build --preset windows-release --target TheLittlePrince
    .\output\the-little-prince\TheLittlePrince.exe
    ```
 
-빌드가 끝나면 `output/the-little-prince/`에 실행 파일과 게임에 필요한 `assets/`가 함께 생성된다. 도구 설치와 IDE 설정은 게임 통합본의 [개발 환경](https://github.com/cg-the-little-prince/the-little-prince/blob/feat/game-integration/docs/environment.md)을 참고한다.
+빌드가 끝나면 `output/the-little-prince/`에 실행 파일과 게임에 필요한 `assets/`가 함께 생성된다. 도구 설치와 IDE 설정은 [개발 환경](docs/environment.md)을 참고한다.
 
 ## 게임 소개
 
