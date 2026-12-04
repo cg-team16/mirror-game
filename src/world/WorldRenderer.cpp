@@ -431,6 +431,70 @@ void DrawEastBoundaryWall(int row, int col)
     DrawWallBox(x - halfThickness, x + halfThickness, z, z + CellSize);
 }
 
+// 출구의 로컬 정면에서 left~right, bottom~top 범위의 사각형을 depth 위치에 그린다.
+void DrawExitQuad(float left, float right, float bottom, float top, float depth)
+{
+    glBegin(GL_QUADS);
+    glVertex3f(left,  bottom, depth);
+    glVertex3f(right, bottom, depth);
+    glVertex3f(right, top,    depth);
+    glVertex3f(left,  top,    depth);
+    glEnd();
+}
+
+// 미로의 출구 경계에 문틀을 그리고, scene의 출구가 잠긴 동안에만 문을 채운다.
+void DrawExit(const SceneView& scene)
+{
+    const Wall side = scene.layout.exitSide;           // 출구가 접해 있는 외곽 벽의 방향이다.
+    const bool alongX = side == East || side == West;  // 문이 X축에 수직인지 나타낸다.
+    const float halfCell = CellSize * 0.5f;            // 셀 중심에서 네 벽까지의 거리다.
+    const float halfDepth = WallThickness * 0.5f;      // 충돌에 사용하는 벽과 같은 반두께다.
+    // 출구 셀 중심에서 외곽 벽까지의 부호 있는 거리다.
+    const float outward = side == East || side == South ? halfCell : -halfCell;
+    Vec3 center = CellCenter(scene.layout.exitCell);   // 출구 셀 중심을 실제 벽의 위치로 옮긴다.
+    if (alongX) {
+        center.x += outward;
+    } else {
+        center.z += outward;
+    }
+
+    // 조명과 텍스처에 상관없이 열린 위치와 문틀을 쉽게 구분하게 한다.
+    glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT);
+    glDisable(GL_LIGHTING);
+    glDisable(GL_COLOR_MATERIAL);
+    glPushMatrix();
+    glTranslatef(center.x, center.y, center.z);
+    if (alongX) {
+        glRotatef(90.0f, 0.0f, 1.0f, 0.0f);
+    }
+
+    constexpr float frameWidth = 0.13f;        // 벽 경계 안쪽에 표시할 문틀의 폭이다.
+    const float inner = halfCell - frameWidth; // 문틀이 감싸는 좌우 끝에서 중앙까지의 거리다.
+    const float lintel = WallHeight - frameWidth; // 문틀의 윗부분이 시작하는 높이다.
+    // depth는 같은 문이 미로 안팎에서 모두 보이게 하는 두 면의 위치다.
+    for (const float depth : {-halfDepth, halfDepth}) {
+        glColor3f(0.92f, 0.76f, 0.35f);
+        DrawExitQuad(-halfCell, -inner, 0.0f, WallHeight, depth);
+        DrawExitQuad(inner, halfCell, 0.0f, WallHeight, depth);
+        DrawExitQuad(-inner, inner, lintel, WallHeight, depth);
+
+        if (!scene.exitUnlocked) {
+            constexpr int panelCount = 5; // 닫힌 문을 세로 판으로 구분해 생울타리와 다른 모양을 만든다.
+            const float panelWidth = (2.0f * inner) / panelCount; // 판 한 장의 길이다.
+            // panel은 출구의 왼쪽부터 오른쪽으로 그릴 판 번호다.
+            for (int panel = 0; panel < panelCount; ++panel) {
+                const float left = -inner + panelWidth * static_cast<float>(panel); // 판의 왼쪽 위치다.
+                const float tint = panel % 2 == 0 ? 0.26f : 0.34f;                // 판마다 조금씩 밝기를 바꾼다.
+                glColor3f(tint, 0.20f, 0.31f);
+                DrawExitQuad(left, left + panelWidth, 0.0f, lintel, depth);
+            }
+        }
+    }
+
+    glPopMatrix();
+    glPopAttrib();
+}
+
 bool IsCollected(ObjectRole role, std::uint8_t collectedMask)
 {
     // 수집 여부는 메시 종류가 아니라 게임 로직이 지정한 역할의 비트로 판정한다.
@@ -704,6 +768,9 @@ void WorldRenderer::Draw(const SceneView& scene,
         DrawMesh(models_[modelIndex]);
         glPopMatrix();
     }
+
+    // 문과 문틀은 미로 벽과 동일한 깊이 검사 안에서 표시한다.
+    DrawExit(scene);
 }
 
 }

@@ -38,11 +38,6 @@ add_library(SorMesh STATIC tools/sor_modeler/SorMesh.cpp tools/sor_modeler/Model
 target_include_directories(SorMesh PUBLIC tools/sor_modeler)
 target_link_libraries(SorMesh PUBLIC MeshIo)
 
-add_executable(TheLittlePrince WIN32 
-    src/app/main.cpp
-    src/world/WorldRenderer.cpp
-)
-target_link_libraries(TheLittlePrince PRIVATE OpenGlHost MeshIo)
 # 모델러는 공용 창에 편집 상태와 그리기를 연결한다. 파일 저장 대화상자는 Windows 공용 대화상자를 쓴다.
 add_executable(SorModeler WIN32
     tools/sor_modeler/main.cpp
@@ -65,6 +60,22 @@ target_include_directories(PlayerMotion PUBLIC src)
 # ③ 이동·충돌 검사용 콘솔 프로그램이다. 제출용 install 대상에는 넣지 않는다.
 add_executable(PlayerMotionTest src/player/tests/PlayerMotionTest.cpp)
 target_link_libraries(PlayerMotionTest PRIVATE PlayerMotion)
+
+# ④ 미로 생성과 수집·탈출 판정을 창이나 그래픽 API에 의존하지 않는 라이브러리로 묶는다.
+add_library(GameLogic STATIC src/game/MazeGenerator.cpp src/game/GameSession.cpp)
+target_compile_features(GameLogic PUBLIC cxx_std_17)
+target_include_directories(GameLogic PUBLIC src)
+
+# ④ 공용 이동과 미로·수집·탈출 상태의 결합을 검사하는 콘솔 프로그램이다.
+add_executable(GameIntegrationTest src/game/tests/GameIntegrationTest.cpp)
+target_link_libraries(GameIntegrationTest PRIVATE GameLogic PlayerMotion)
+
+# 게임 진입점은 공용 호스트, 플레이어, 게임 로직, 월드 렌더링을 연결한다.
+add_executable(TheLittlePrince WIN32
+    src/app/main.cpp
+    src/world/WorldRenderer.cpp
+)
+target_link_libraries(TheLittlePrince PRIVATE OpenGlHost MeshIo PlayerMotion GameLogic shell32)
 
 # 자산만 exe 옆에 복사한다. docs 경로는 런타임에서 쓰지 않는다.
 add_custom_target(StageAssets
