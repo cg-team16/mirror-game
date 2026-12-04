@@ -27,6 +27,7 @@ constexpr int KeyLeft = 0x25;
 constexpr int KeyUp = 0x26;
 constexpr int KeyRight = 0x27;
 constexpr int KeyDown = 0x28;
+constexpr int KeySpace = 0x20;
 
 // 한 셀의 네 방향 벽을 차례로 검사할 때 쓴다.
 constexpr Wall AllSides[] = {North, East, South, West};
@@ -199,27 +200,37 @@ void ResolveCollisions(Vec3& feet, const MazeLayout& layout, bool exitUnlocked)
     }
 }
 
-// 벽이 없는 방향을 바라보는 yaw 값. 시작할 때 벽을 보고 서 있지 않게 하려고 쓴다.
-float YawFacing(Wall side)
+// StepPlayer가 매 프레임 수평 충돌 전에 호출한다. 실제 경과 초 dt와 PlayerSettings의 중력·이륙
+// 속도를 사용해 점프의 Y 위치를 계산한다. 지면에서 눌린 Space만 이륙에 반영하고, 착지한
+// 프레임에는 높이·속도를 0으로 맞춘다. 후속 프레임과 ④의 점프 효과음 판정이 같은 높이를 읽는다.
+void AdvanceVertical(PlayerPose& pose, bool jumpPressed, float dt, const PlayerSettings& settings)
 {
-    switch (side) {
-    case North:
-        return 0.0f;
-    case West:
-        return 90.0f;
-    case South:
-        return -180.0f;
-    case East:
-    default:
-        return -90.0f;
+    if (pose.feet.y <= 0.0f && pose.verticalVelocity <= 0.0f) {
+        pose.feet.y = 0.0f;
+        pose.verticalVelocity = jumpPressed ? settings.jumpSpeed : 0.0f;
+    }
+
+    if (dt <= 0.0f) {
+        return;
+    }
+
+    // 등가속도 식 y += v·dt − g·dt²/2, v -= g·dt로 프레임률이 달라도 같은 궤적을 유지한다.
+    pose.feet.y += (pose.verticalVelocity - 0.5f * settings.gravity * dt) * dt;
+    pose.verticalVelocity -= settings.gravity * dt;
+    if (pose.feet.y <= 0.0f) {
+        pose.feet.y = 0.0f;
+        pose.verticalVelocity = 0.0f;
     }
 }
 
 }
 
+// ④의 입력 연결을 거쳐 OpenGlHost의 키 콜백이 이벤트마다 호출한다. 이동 키는 눌린 동안
+// 유지하고 Space는 처음 눌렀을 때만 다음 StepPlayer에 전달할 점프 요청을 저장한다. Windows의
+// 반복 메시지를 걸러 주는 Win32Input과 별개로 눌림 상태를 비교해 중복 점프 요청을 막는다.
+// CG_Prac03_OpenGL_callback01 17~28쪽의 키보드 콜백 분리를 사용한다.
 void PlayerInputState::OnKey(int virtualKey, bool pressed)
 {
-    // 이동 키만 기억하고 나머지 키는 무시한다. Esc는 OpenGlHost가 따로 처리한다.
     switch (virtualKey) {
     case KeyW:
     case KeyUp:
@@ -237,6 +248,12 @@ void PlayerInputState::OnKey(int virtualKey, bool pressed)
     case KeyRight:
         state_.right = pressed;
         break;
+    case KeySpace:
+        if (pressed && !spaceHeld_) {
+            state_.jumpPressed = true;
+        }
+        spaceHeld_ = pressed;
+        break;
     default:
         break;
     }
@@ -249,21 +266,47 @@ void PlayerInputState::OnMouseDelta(int dx, int dy)
     state_.mouseDy += dy;
 }
 
+// OpenGlHost가 창의 포커스를 잃었을 때 ④의 콜백으로 호출한다. 키를 뗀 이벤트가 해당 창으로
+// 오지 않을 수 있으므로 저장된 입력과 Space의 눌림 여부를 초기화해 다음 프레임의 이동을 막는다.
+// CG_Prac03_OpenGL_callback01 17~28쪽에서처럼 이벤트와 프레임 입력을 분리한다.
 void PlayerInputState::OnFocusLost()
 {
-    // 키 상태와 마우스 이동량을 모두 초기값(안 누름, 0)으로 되돌린다.
     state_ = {};
+    spaceHeld_ = false;
 }
 
+// ④가 StepPlayer를 부르기 직전에 호출한다. 입력 콜백이 저장한 이동 상태는 계속 유지하고,
+// 이번 프레임에서만 쓸 마우스 이동량과 점프 요청은 반환한 뒤 비운다.
+// CG_Prac03_OpenGL_callback01 17~28쪽의 콜백 입력을 프레임 단위 상태와 연결한다.
 PlayerInput PlayerInputState::TakeFrameInput()
 {
     const PlayerInput frame = state_;
-    // 마우스 이동량은 이번 프레임에 다 썼으니 비운다. 키 상태는 그대로 둔다.
     state_.mouseDx = 0;
     state_.mouseDy = 0;
+    state_.jumpPressed = false;
     return frame;
 }
 
+// MakeSpawnPose와 MakeEscapeCameraPose가 시작 방향이나 출구 방향을 카메라 yaw로 바꿀 때 호출한다.
+// SceneTypes.h의 방향과 오른손 좌표계를 따라, ForwardOnFloor가 실제 벽의 바깥쪽을 반환하게 한다.
+// CG_04_GeometricTransformations 39~48쪽의 Y축 회전 방향을 따른다.
+float YawFacing(Wall side)
+{
+    switch (side) {
+    case North:
+        return 0.0f;
+    case West:
+        return 90.0f;
+    case South:
+        return -180.0f;
+    case East:
+    default:
+        return -90.0f;
+    }
+}
+
+// ④가 플레이를 시작하거나 다시 시작할 때 MazeLayout의 입구 정보로 호출한다. 발을 셀 중앙,
+// 수직 속도를 0에 두고 HasWall과 YawFacing으로 첫 열린 통로를 바라보는 자세를 돌려준다.
 PlayerPose MakeSpawnPose(const MazeLayout& layout)
 {
     PlayerPose pose;
@@ -293,16 +336,23 @@ Vec3 RightOnFloor(float yawDegrees)
     return {std::cos(yaw), 0.0f, -std::sin(yaw)};
 }
 
+// MakeCameraMatrices가 모든 월드 렌더 프레임에서 호출한다. StepPlayer나 탈출 연출이 넘긴
+// 발 위치에 SceneTypes.h의 눈높이를 더해 점프·상승 중에 눈 위치도 함께 따라가게 한다.
+// CG_07_3DViewingSystem 10~18쪽의 관찰 위치를 view 행렬 구성에 전달한다.
 Vec3 EyePosition(const PlayerPose& pose)
 {
     return {pose.feet.x, pose.feet.y + EyeHeight, pose.feet.z};
 }
 
+// ④가 플레이 중 매 프레임 TakeFrameInput 결과와 MazeLayout, 출구 잠금을 넘겨 호출한다.
+// AdvanceVertical로 점프와 착지를 먼저 반영한 뒤, 이동이 있을 때만 짧은 XZ 구간으로 나눠
+// ResolveCollisions를 실행한다. ④는 반환 자세의 발 위치에서 수집·탈출·점프 음향을 판정한다.
+// CG_04_GeometricTransformations 3~7쪽의 방향 벡터 정규화와 CG_FinalProject 23쪽의 경계 도형
+// 충돌 검사를 사용한다. 논리 충돌은 바닥 평면에서 검사하므로 점프로 잠긴 출구를 넘을 수 없다.
 PlayerPose StepPlayer(const PlayerPose& previous, const PlayerInput& input, float deltaSeconds,
                       const MazeLayout& layout, bool exitUnlocked, const PlayerSettings& settings)
 {
     PlayerPose pose = previous;
-    pose.feet.y = 0.0f; // 발은 항상 바닥에 붙어 있다(점프 없음).
 
     // 1) 시선 회전
     // 프레임 사이에 모인 마우스 이동량을 한 번에 적용한다.
@@ -317,11 +367,12 @@ PlayerPose StepPlayer(const PlayerPose& previous, const PlayerInput& input, floa
     // 2) 이동 방향 정하기
     // 너무 긴 프레임은 상한으로 잘라 순간이동을 막는다.
     const float dt = std::clamp(deltaSeconds, 0.0f, settings.maxDeltaSeconds);
+    AdvanceVertical(pose, input.jumpPressed, dt, settings);
     // 앞(+1)/뒤(-1), 오른쪽(+1)/왼쪽(-1). 반대 키를 같이 누르면 0이 되어 서로 상쇄된다.
     const float forwardAmount = (input.forward ? 1.0f : 0.0f) - (input.back ? 1.0f : 0.0f);
     const float sideAmount = (input.right ? 1.0f : 0.0f) - (input.left ? 1.0f : 0.0f);
     if (dt <= 0.0f || (forwardAmount == 0.0f && sideAmount == 0.0f)) {
-        return pose; // 움직이지 않으면 시선만 바뀐 자세를 돌려준다.
+        return pose; // 수평 이동이 없어도 시선과 점프가 반영된 자세를 돌려준다.
     }
 
     // 위아래를 보고 있어도 바닥 위에서만 움직이도록 yaw만으로 방향을 정한다.

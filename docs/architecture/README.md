@@ -18,13 +18,13 @@
 | --- | --- | --- | --- |
 | ① SOR 및 메시 I/O | [tools/sor_modeler](../../tools/sor_modeler/README.md), `src/shared/` | 프로파일 편집, SOR 삼각형·법선 생성, 저장과 공통 로더 | `MeshData` ↔ `.dat` |
 | ② 미로 월드 | [src/world](../../src/world/README.md) | 벽·바닥·배경·광원·재질 렌더링, 모델 변환 | `MazeLayout`, `SceneView`, `MeshData` → 프레임 |
-| ③ 플레이어 | [src/player](../../src/player/README.md) | 입력에 따른 이동·시선, 충돌, 카메라 | 입력·`MazeLayout`·출구 잠금 → `PlayerPose`·카메라 |
-| ④ 게임 통합 | [src/game](../../src/game/README.md), [src/app](../../src/app/README.md) | 미로 생성, 객체 배치 결정, 수집·진행·탈출, 게임 루프 연결 | seed·`PlayerPose` → `MazeLayout`·`SceneView` |
+| ③ 플레이어 | [src/player](../../src/player/README.md) | 이동·시선·점프·충돌, 1인칭 및 탈출 카메라 | 입력·`MazeLayout`·출구 잠금 → `PlayerPose`·카메라 |
+| ④ 게임 통합 | [src/game](../../src/game/README.md), [src/app](../../src/app/README.md) | 미로와 객체 배치, 수집·탈출, 화면 상태 전환, UI와 효과음 | seed·`PlayerPose` → `MazeLayout`·`SceneView`·게임 상태 |
 | 공용 타입과 플랫폼 | [src/shared](../../src/shared/README.md), [src/platform](../../src/platform/README.md) | 좌표·메시·씬 계약, 창·WGL 관리, Win32 입력 변환, EXE 기준 경로 조회 | ①·③ 입력 콜백, ④의 에셋 경로 조회 |
 
-1. 초기화에서 ④가 미로와 배치 정보를 만들고 `GetAssetFolder(pathError)`로 구한 경로를 ②에 전달한다. ②는 ①의 로더로 모델을 한 번씩 읽어 보관한다.
-2. 창 메시지를 처리할 때 `OpenGlHost`가 등록된 콜백으로 입력을 전달한다. 매 프레임 ③이 입력, 현재 배치, 잠금 상태를 바탕으로 이동 가능한 위치와 카메라를 계산한다.
-3. ④가 새 플레이어 위치로 수집과 출구 통과를 처리하고 읽기용 `SceneView`를 만든다.
-4. ②가 카메라와 `SceneView`로 프레임을 그린다. 수집한 아이템은 렌더링에서 제외하고 출구의 잠금 표현을 갱신한다.
+1. 초기화에서 ④가 미로와 배치 정보를 만들고 `GetAssetFolder(pathError)`로 구한 경로를 ②의 모델·텍스처 로더와 앱의 효과음 로더에 전달한다.
+2. `OpenGlHost`가 창 메시지를 등록 콜백으로 전달한다. 앱은 메뉴 버튼을 처리하고, 게임 진행 중에는 ③에 움직임과 점프 입력을 넘긴다.
+3. ③이 충돌 보정과 수직 이동을 적용한다. ④가 이전과 현재 발 위치에서 수집·출구 통과와 지면 이동 거리를 확인한다. 이륙·보행·수집 이벤트는 앱에서 효과음으로 바꾼다.
+4. ②가 카메라와 `SceneView`로 원근 월드를 그린다. 앱은 그 위에 직교 투영으로 메뉴, 수집 HUD 또는 탈출 결과를 합성한다. 출구 통과 후에는 ③의 비행 카메라 시점을 사용한다.
 
 기능 모듈끼리 내부 클래스나 전역 상태를 공유하지 않는다. ④가 호출 순서를 소유하고 ②·③은 전달받은 데이터를 사용한다. `docs/`는 사람이 읽는 교환 및 참조 공간이다. 실행 파일은 `assets/`에 있는 데이터만 읽도록 설계한다.
