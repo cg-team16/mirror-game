@@ -19,8 +19,14 @@ public:
     // 플레이어가 열린 출구를 통과했는지 반환한다.
     [[nodiscard]] bool HasEscaped() const noexcept;
 
-    // 창에 표시할 현재 수집 개수를 반환한다.
+    // 앱의 HUD와 수집음 판정에 사용할 현재 수집 개수를 반환한다.
     [[nodiscard]] int CollectedCount() const noexcept;
+
+    // 충돌 보정 후 HUD가 안내를 그릴 때, 같은 출구 경계를 기준으로 잠긴 문 안쪽 접근을 판정한다.
+    [[nodiscard]] bool IsNearLockedExit(const Vec3& feet) const noexcept;
+
+    // 앱의 시작·다시 시작 이벤트가 도착하면 같은 레이아웃의 수집·탈출 기록을 초기화한다.
+    void Reset() noexcept;
 
     // 충돌 처리 전후의 발 위치로 수집과 탈출을 갱신하고 진행 상태가 바뀌면 true를 반환한다.
     bool Advance(const Vec3& previousFeet, const Vec3& currentFeet);
