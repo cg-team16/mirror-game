@@ -67,6 +67,7 @@ struct PlayerPose {
     Vec3 feet;
     float yawDegrees = 0.0f;
     float pitchDegrees = 0.0f;
+    float verticalVelocity = 0.0f; // 점프 중 Y축 속도(m/s)다. 착지하면 높이와 함께 0이 된다.
 };
 
 struct SceneView {
