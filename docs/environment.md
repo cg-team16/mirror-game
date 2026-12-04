@@ -22,7 +22,7 @@ cmake --build --preset windows-debug
 
 `cl` 확인에 실패하면 x64 개발자 명령 프롬프트와 C++ 워크로드를 확인한다. CMake 또는 Ninja가 경로에 없으면 Visual Studio의 C++ CMake 도구를 활성화하거나 해당 명령을 PATH에 추가한다.
 
-`out/build/windows-debug/bin/TheLittlePrince.exe`는 게임 실행 경로, `SorModeler.exe`는 모델러 실행 경로다. 게임 창에는 점검용 삼각형이 나오고, 모델러 창은 2D 프로파일과 3D 메시 프리셋을 차례로 보여 준다. 창 크기를 바꾸고 Esc로 닫는다. `windows-release` 프리셋은 제출 전 검증에 사용한다. [협업과 제출](workflow.md)에서 전체 흐름을 확인한다.
+게임은 `output/the-little-prince/TheLittlePrince.exe`에서 시작한다. 같은 폴더에 모델, 텍스처, 효과음이 복사된다. 시작 화면에서 게임 시작과 조작법을 선택하고 Esc로 닫는다. 모델러는 `out/build/windows-debug/bin/SorModeler.exe`에서 열어 2D 프로파일과 3D 메시를 확인한다. `windows-release` 프리셋은 제출 전 검증에 사용한다. [협업과 제출](workflow.md)
 
 설정은 컴퓨터별 절대 경로를 코드에 넣지 않고 프리셋에서 맞춘다. 게임 에셋은 실행 파일 옆 `assets/`를 기준으로 배포한다. `GetAssetFolder(pathError)`는 현재 프로세스의 EXE 위치를 기준으로 이 폴더의 경로를 구한다. [플랫폼 API](api/README.md) 개인 IDE 환경이나 빌드 산출물은 Git에서 제외한다.
 

@@ -1,8 +1,8 @@
 # Escape Mirror
 
-어린 왕자가 우주 속 행성의 정원 미로를 탐험하는 1인칭 OpenGL 게임이다. 입구에서 출발해 장미, 별, 모자를 모두 모으면 출구가 열리고, 열린 출구를 통과하면 탈출에 성공한다. 달과 가로등으로 공간을 밝히고, 별이 박힌 어두운 하늘, 화성 모래 같은 바닥, 정원 벽으로 행성의 분위기를 만든다.
+어린 왕자가 우주 속 행성의 정원 미로를 탐험하는 1인칭 OpenGL 게임이다. 6×6 정원에서 장미, 별, 모자를 모으면 출구가 열리고, 문을 통과하면 카메라가 우주로 떠오른다. 달빛과 가로등 불빛으로 길을 찾고, 낮은 중력에서 점프할 수 있다.
 
-`TheLittlePrince.exe`는 OpenGL 점검 장면을 표시한다. `SorModeler.exe`는 장미·별·모자·가로등의 2D 프로파일과 3D 메시를 미리 보고 `.dat`로 내보낼 수 있다. 공용 입력과 실행 에셋 경로는 [플랫폼 API](docs/api/README.md)를 기준으로 역할별 기능에 연결한다.
+시작 화면에서 **게임 시작** 또는 **조작법**을 선택한다. WASD로 이동하고 마우스로 시점을 바꾸며, Space로 점프하고 Esc로 종료한다. `SorModeler.exe`에서는 장미·별·모자·가로등의 2D 프로파일을 편집하고 3D 메시를 `.dat`로 내보낼 수 있다.
 
 [팀 개발·통합 가이드 PDF](docs/reference/escape_mirror_team_guide.pdf)에 팀원이 시작할 때 필요한 규칙과 자료를 모았다.
 
@@ -13,13 +13,13 @@ Windows x64에서 Visual Studio의 **Desktop development with C++** 워크로드
 ~~~powershell
 git clone https://github.com/cg-the-little-prince/the-little-prince.git
 cd the-little-prince
-git switch develop
-git pull --ff-only origin develop
+git switch feat/game-integration
+git pull --ff-only origin feat/game-integration
 cmake --preset windows-debug
 cmake --build --preset windows-debug
 ~~~
 
-`out/build/windows-debug/bin/`에 두 실행 파일이 생성된다. 모델러의 미리보기와 모델 내보내기 방법은 [SOR 모델러](tools/sor_modeler/README.md)를 참고한다. 자세한 설치, IDE 설정, 오류 대응은 [개발 환경](docs/environment.md)을 따른다.
+게임은 `output/the-little-prince/TheLittlePrince.exe`로 실행한다. 모델러는 `out/build/windows-debug/bin/SorModeler.exe`에 생성된다. 기본 게임은 시드 1로 미로를 생성한다. 다른 시드나 팀의 고정 미로를 실행하는 방법은 [게임 진입점](src/app/README.md)을 참고한다. 모델러 사용법은 [SOR 모델러](tools/sor_modeler/README.md)에, 설치와 오류 대응은 [개발 환경](docs/environment.md)에 있다.
 
 ## 역할과 브랜치
 
