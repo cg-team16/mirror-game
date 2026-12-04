@@ -5,6 +5,7 @@ CMakeUserPresets.json
 CMakeFiles/
 CMakeCache.txt
 out/
+/output/
 build/
 dist/
 *.user

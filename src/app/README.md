@@ -1,12 +1,24 @@
-# 게임 진입점
+# 게임 실행과 조작
 
-`TheLittlePrince.exe`의 진입점은 EXE 옆 `assets/`에서 모델을 읽고 OpenGL 컨텍스트가 생긴 첫 프레임에 텍스처를 올린다. 매 프레임 공용 입력으로 플레이어를 이동한 뒤 수집과 탈출을 판정하고, 같은 미로·카메라·진행 상태를 월드에 전달한다. [호출 순서](../../docs/architecture/README.md)
-
-인자를 생략하면 시드 1로 5×5 미로를 생성한다. `--seed`에 0부터 4294967295까지의 정수를 주면 같은 빌드에서 같은 5×5 미로와 객체 배치를 재현한다. `--fixture`는 [팀의 3×3 고정 미로](../../docs/data/examples/maze-fixture.txt)를 선택한다.
+Windows x64의 개발자 명령 프롬프트에서 CMake 프리셋을 실행하고, 저장소의 `output/the-little-prince`에 생성된 게임을 실행한다. OpenGL 그림과 MP3 재생은 실행 파일 옆 `assets/`를 사용하므로 작업 디렉터리와 무관하다.
 
 ~~~powershell
-.\out\build\windows-debug\bin\TheLittlePrince.exe --seed 42
-.\out\build\windows-debug\bin\TheLittlePrince.exe --fixture
+cmake --preset windows-release
+cmake --build --preset windows-release
+.\output\the-little-prince\TheLittlePrince.exe
 ~~~
 
-WASD와 마우스로 이동하고 시점을 바꾼다. 아이템을 모두 모아 문을 통과하면 창 제목에 탈출 성공이 표시되고 이동이 멈춘다. Esc로 창을 닫고 다시 실행하면 입구에서 새로 시작한다.
+인자를 생략하면 시드 1로 6×6 미로를 생성한다. `--seed`로 다른 6×6 배치를 재현할 수 있고, `--fixture`는 [팀의 3×3 검증 미로](../../docs/data/examples/maze-fixture.txt)를 선택한다.
+
+~~~powershell
+.\output\the-little-prince\TheLittlePrince.exe --seed 42
+.\output\the-little-prince\TheLittlePrince.exe --fixture
+~~~
+
+시작 화면에서 버튼을 클릭하거나 Tab과 Enter로 선택한다. F1은 시작 화면과 조작법 사이를 전환한다. 게임에서는 WASD 또는 방향키로 이동하고 마우스로 시점을 바꾼다. Space로 점프하고 Esc로 종료한다. 장미·별·모자를 모아 출구를 연 뒤 경계를 통과하면 카메라가 우주로 떠오르고 결과 화면이 나타난다. **다시 시작**은 동일한 배치에서 아이템과 플레이어 상태를 초기화한다.
+
+## 프레임과 효과음
+
+앱은 포커스·키보드·마우스 이벤트를 받아 플레이어, 세션, 카메라 순으로 갱신한다. 월드는 원근으로 그리고, 그 위에 글자 텍스처가 있는 직교 UI를 그린다. `jump.mp3`는 이륙 순간과 지면 이동 0.85m마다, `item.mp3`는 수집 마스크에 새 비트가 설정될 때 재생한다. Media Foundation으로 MP3를 시작 시 PCM으로 변환하고 XAudio2의 서로 다른 보이스로 동작음과 수집음을 재생한다.
+
+다른 위치에서 실행 검증을 하려면 CMake 구성 시 `-DPRINCE_GAME_OUTPUT=<절대 경로>`를 지정한다. `cmake --install`은 제출용 `Bin/`과 `Source/` 구조로 두 실행 파일과 에셋을 설치한다.

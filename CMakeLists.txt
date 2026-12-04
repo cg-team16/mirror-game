@@ -73,9 +73,21 @@ target_link_libraries(GameIntegrationTest PRIVATE GameLogic PlayerMotion)
 # 게임 진입점은 공용 호스트, 플레이어, 게임 로직, 월드 렌더링을 연결한다.
 add_executable(TheLittlePrince WIN32
     src/app/main.cpp
+    src/app/GameUi.cpp
+    src/app/GameAudio.cpp
     src/world/WorldRenderer.cpp
+    src/world/WorldDetails.cpp
+    src/world/WorldSky.cpp
 )
-target_link_libraries(TheLittlePrince PRIVATE OpenGlHost MeshIo PlayerMotion GameLogic shell32)
+target_link_libraries(TheLittlePrince PRIVATE OpenGlHost MeshIo PlayerMotion GameLogic
+    shell32 gdi32 mfplat mfreadwrite mfuuid ole32 xaudio2
+)
+
+# CG_Prac01의 빌드·링크 단계를 CMake로 재현하고 게임의 공개 실행 경로를 고정한다.
+# 설치 검증은 이 설정에 관계없이 과제에서 요구한 Bin/Source 구조를 사용한다.
+set(PRINCE_GAME_OUTPUT "${CMAKE_SOURCE_DIR}/output/the-little-prince" CACHE PATH
+    "Escape Mirror executable and assets directory")
+set_target_properties(TheLittlePrince PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PRINCE_GAME_OUTPUT}")
 
 # 자산만 exe 옆에 복사한다. docs 경로는 런타임에서 쓰지 않는다.
 add_custom_target(StageAssets
@@ -84,13 +96,20 @@ add_custom_target(StageAssets
         "${CMAKE_SOURCE_DIR}/assets" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets"
     VERBATIM
 )
-add_dependencies(TheLittlePrince StageAssets)
 add_dependencies(SorModeler StageAssets)
+
+add_custom_target(StageGameAssets
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${PRINCE_GAME_OUTPUT}/assets"
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory
+        "${CMAKE_SOURCE_DIR}/assets" "${PRINCE_GAME_OUTPUT}/assets"
+    VERBATIM
+)
+add_dependencies(TheLittlePrince StageGameAssets)
 
 # 제출 폴더에는 실행 파일, 런타임 데이터, 원본 C++ 코드만 모은다.
 install(TARGETS TheLittlePrince SorModeler RUNTIME DESTINATION Bin)
 install(DIRECTORY assets/ DESTINATION Bin/assets
-    FILES_MATCHING PATTERN "*.dat" PATTERN "*.bmp"
+    FILES_MATCHING PATTERN "*.dat" PATTERN "*.bmp" PATTERN "*.mp3"
 )
 install(DIRECTORY src tools DESTINATION Source
     FILES_MATCHING PATTERN "*.cpp" PATTERN "*.h"
