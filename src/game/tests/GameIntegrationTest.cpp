@@ -4,17 +4,34 @@
 
 #include <algorithm>
 #include <array>
+#include <bitset>
 #include <cmath>
 #include <iostream>
 #include <limits>
-#include <queue>
+#include <numeric>
 #include <set>
+#include <tuple>
 #include <utility>
 #include <vector>
 
 namespace {
 
 using namespace prince;
+using PassageDistances = std::vector<std::vector<int>>; // 셀 두 개 사이의 최단 통로 수를 담는 표다.
+
+struct Neighbor {
+    int row;       // 이 방향의 행 변화량이다.
+    int col;       // 이 방향의 열 변화량이다.
+    Wall side;     // 출발 셀에서 바라보는 방향이다.
+    Wall opposite; // 이웃 셀이 공유하는 반대 방향이다.
+};
+
+constexpr Neighbor neighbors[] = {
+    {-1,  0, North, South},
+    { 0,  1, East,  West},
+    { 1,  0, South, North},
+    { 0, -1, West,  East},
+}; // 벽 마스크와 통로 이동을 대조할 네 방향이다.
 
 int passedCount = 0; // 통과한 검사 수다.
 int failedCount = 0; // 실패한 검사 수다.
@@ -47,9 +64,9 @@ bool SameObject(const ObjectInstance& left, const ObjectInstance& right)
 }
 
 // 생성 및 고정 미로 테스트가 레이아웃을 받은 직후 호출한다.
-// 팀 벽 마스크 계약과 고정 출구를 검증하고, 검증한 통로의 인접 행렬에서 출구 기준 최단 거리를 계산한다.
+// 팀 벽 마스크 계약과 고정 출구를 검증하고, 열린 통로에서 모든 셀 쌍의 최단 거리를 계산한다.
 // 모든 셀에 닿지 못하거나 벽 정보가 잘못되면 빈 배열을 반환해 배치·이동 검사에서 사용하지 않게 한다.
-std::vector<int> CheckTopology(const MazeLayout& layout, int expectedSize)
+PassageDistances CheckTopology(const MazeLayout& layout, int expectedSize)
 {
     const auto& grid = layout.grid; // 검사할 미로의 벽 배열이다.
     const int cellCount = expectedSize * expectedSize; // 기대하는 전체 셀 수다.
@@ -63,22 +80,9 @@ std::vector<int> CheckTopology(const MazeLayout& layout, int expectedSize)
         return {};
     }
 
-    struct Direction {
-        int row;       // 이 방향의 행 변화량이다.
-        int col;       // 이 방향의 열 변화량이다.
-        Wall side;     // 현재 셀의 벽 비트다.
-        Wall opposite; // 이웃 셀이 공유하는 반대쪽 벽 비트다.
-    };
-
-    constexpr Direction directions[] = {
-        {-1,  0, North, South},
-        { 0,  1, East,  West},
-        { 1,  0, South, North},
-        { 0, -1, West,  East},
-    }; // 북·동·남·서 이웃의 좌표와 벽 비트다.
-
-    std::vector<std::vector<bool>> connected(cellCount, std::vector<bool>(cellCount)); // 열린 통로의 인접 행렬이다.
+    PassageDistances distances(cellCount, std::vector<int>(cellCount, cellCount)); // 연결되지 않은 셀 쌍은 전체 셀 수로 표시한다.
     for (int index = 0; index < cellCount; ++index) { // 행 우선 순서에서 검사하는 셀 번호다.
+        distances[index][index] = 0;
         const int row = index / expectedSize; // 현재 셀의 행이다.
         const int col = index % expectedSize; // 현재 셀의 열이다.
         const auto walls = grid.walls[index]; // 현재 셀의 네 방향 벽 마스크다.
@@ -86,7 +90,7 @@ std::vector<int> CheckTopology(const MazeLayout& layout, int expectedSize)
             return {};
         }
 
-        for (const Direction& direction : directions) { // 검사할 이웃 방향이다.
+        for (const Neighbor& direction : neighbors) { // 검사할 이웃 방향이다.
             const int nextRow = row + direction.row; // 이웃 셀의 행이다.
             const int nextCol = col + direction.col; // 이웃 셀의 열이다.
             const bool open = (walls & direction.side) == 0; // 현재 셀에서 통과할 수 있는지 나타낸다.
@@ -101,32 +105,31 @@ std::vector<int> CheckTopology(const MazeLayout& layout, int expectedSize)
             if (open != ((grid.walls[next] & direction.opposite) == 0)) {
                 return {};
             }
-            connected[index][next] = open;
-        }
-    }
-
-    std::vector<int> distances(cellCount, -1); // 방문한 셀에 출구까지 지나야 할 통로 수를 적는다.
-    std::queue<int> pending; // 가까운 셀부터 인접 행렬을 읽을 너비 우선 탐색 큐다.
-    distances[lastCell] = 0;
-    pending.push(lastCell);
-    while (!pending.empty()) {
-        const int from = pending.front(); // 출구에 도달하는 거리를 이미 확정한 셀이다.
-        pending.pop();
-        for (int to = 0; to < cellCount; ++to) { // 열린 통로가 이어지는지 확인할 목적지다.
-            if (connected[from][to] && distances[to] < 0) {
-                distances[to] = distances[from] + 1;
-                pending.push(to);
+            if (open) {
+                distances[index][next] = 1;
             }
         }
     }
-    if (std::find(distances.begin(), distances.end(), -1) != distances.end()) {
-        return {};
+
+    // 플로이드-워셜로 중간 셀을 하나씩 추가해 실제 생성기의 BFS와 독립적으로 거리를 구한다.
+    for (int via = 0; via < cellCount; ++via) { // 새로 거칠 수 있게 된 셀이다.
+        for (int from = 0; from < cellCount; ++from) { // 출발 셀이다.
+            for (int to = 0; to < cellCount; ++to) { // 도착 셀이다.
+                distances[from][to] = std::min(distances[from][to],
+                                               distances[from][via] + distances[via][to]);
+            }
+        }
+    }
+    for (const auto& row : distances) { // 같은 출발 셀에서 도달할 수 없는 곳이 있는지 검사한다.
+        if (std::find(row.begin(), row.end(), cellCount) != row.end()) {
+            return {};
+        }
     }
     return distances;
 }
 
 // TestGeneration이 통로와 시작점을 확인한 뒤 호출한다. 독립 검사가 계산한 출구 거리와 공통 월드 치수를 사용한다.
-// 출구 기준 3칸마다 가로등 하나가 놓이고, 세 수집품과 시작·출구가 서로 겹치지 않으며 우회할 수 있는지 확인한다.
+// 출구 기준 3칸마다 가로등 하나가 놓이고, 세 수집품이 각 셀 중앙에 놓이며 객체가 겹치지 않는지 확인한다.
 bool CheckPlacement(const MazeLayout& layout, const std::vector<int>& distances)
 {
     constexpr int lampSpacing = 3; // 요구하는 출구 기준 가로등 배치 간격이다.
@@ -158,11 +161,10 @@ bool CheckPlacement(const MazeLayout& layout, const std::vector<int>& distances)
                                         : object.role == ObjectRole::Star ? ModelId::Star : ModelId::Hat;
         // expectedModel은 역할과 SOR 모델 사이의 일치 여부를 검사하는 기준이다.
         const float radius = isLamp ? LampCollisionRadius * object.transform.scale : 0.0f; // 배율을 반영한 반경이다.
-        const float clearance = CellSize * 0.5f - WallThickness * 0.5f - radius; // 중심 장애물과 벽 사이의 폭이다.
         if (index == entranceIndex || distances[index] == 0 ||
-            !SamePosition(position, CellCenter(cell)) || !(object.transform.scale > 0 && std::isfinite(object.transform.scale)) ||
+            (!isLamp && !SamePosition(position, CellCenter(cell))) ||
+            !(object.transform.scale > 0 && std::isfinite(object.transform.scale)) ||
             object.model != expectedModel || object.solidRadius != radius ||
-            (isLamp && clearance < PlayerRadius * 2.0f) ||
             object.id == 0 || !ids.insert(object.id).second || !occupied.insert(index).second) {
             return false;
         }
@@ -174,35 +176,191 @@ bool CheckPlacement(const MazeLayout& layout, const std::vector<int>& distances)
     return lampCells.empty() && items.empty();
 }
 
+// CheckGeneratedLamps에서 가로등의 충돌 원과 셀 경계를 비교한다.
+// 옆벽이 있는 통로에는 벽과 나란하게 배치하고, 사거리는 두 중심선이 모두 비어야 한다.
+bool CheckLampAnchor(const ObjectInstance& lamp, const Vec3& center, std::uint8_t walls)
+{
+    constexpr float gap = 0.15f; // 벽 안쪽 면과 가로등 충돌 원 사이에 남겨야 할 거리다.
+    constexpr float epsilon = 1e-3f; // 월드 좌표에서 거리 두 개를 비교할 때의 오차 범위다.
+    const auto& position = lamp.transform.position; // 가로등 밑면과 충돌 원의 공용 중심이다.
+    const float dx = position.x - center.x; // 셀 중앙에서 동쪽으로 떨어진 거리다.
+    const float dz = position.z - center.z; // 셀 중앙에서 남쪽으로 떨어진 거리다.
+    const float innerHalf = (CellSize - WallThickness) * 0.5f; // 중심에서 벽 안쪽까지의 거리다.
+    const float gapX = innerHalf - std::fabs(dx) - lamp.solidRadius; // 동서 중 가까운 경계 쪽의 여유다.
+    const float gapZ = innerHalf - std::fabs(dz) - lamp.solidRadius; // 남북 중 가까운 경계 쪽의 여유다.
+    if (position.y != center.y || gapX < gap - epsilon || gapZ < gap - epsilon) {
+        return false;
+    }
+    if (walls == 0) {
+        return std::fabs(gapX - gap) <= epsilon && std::fabs(gapZ - gap) <= epsilon;
+    }
+    if (std::fabs(dx) <= epsilon) {
+        const Wall nearest = dz < 0.0f ? North : South; // 가로등이 향하는 남북 경계다.
+        return std::fabs(gapZ - gap) <= epsilon && (walls & nearest) != 0 &&
+               (walls & (East | West)) != (East | West);
+    }
+    const Wall nearest = dx < 0.0f ? West : East; // 가로등이 향하는 동서 경계다.
+    return std::fabs(dz) <= epsilon && std::fabs(gapX - gap) <= epsilon &&
+           (walls & nearest) != 0 && (walls & (North | South)) != (North | South);
+}
+
+// 가로등 셀의 양방향 통과 검사에서 실제 StepPlayer에 전진 입력을 넣는다.
+// 이동량이 줄거나 옆으로 밀리면 기대한 두 셀 중심 사이의 궤적에서 벗어난다.
+bool WalksCenterline(const MazeLayout& layout, const Vec3& from, const Vec3& to, Wall side)
+{
+    constexpr int frames = 72; // 한 셀을 걸어가는 동안 실행할 프레임 수다.
+    constexpr float epsilon = 2e-3f; // 프레임별 누적 부동소수점 연산을 허용하는 거리다.
+    const PlayerSettings settings; // 게임이 사용하는 기본 속도와 이동 한도다.
+    const float dt = CellSize / (settings.walkSpeed * frames); // 한 셀을 정확히 이동하기 위한 프레임 간격이다.
+    PlayerPose pose; // 출발 셀 중앙에서 열린 쪽을 바라보는 자세다.
+    pose.feet = from;
+    pose.yawDegrees = YawFacing(side);
+    PlayerInput input; // 마우스·점프 없이 전진 키만 누른 상태다.
+    input.forward = true;
+    for (int frame = 1; frame <= frames; ++frame) { // 순서대로 비교할 이동 프레임이다.
+        pose = StepPlayer(pose, input, dt, layout, false, settings);
+        const float progress = static_cast<float>(frame) / frames; // 한 셀 통과 거리 중 이동한 비율이다.
+        const float expectedX = from.x + progress * (to.x - from.x); // 벽에 밀리지 않았을 때의 X 좌표다.
+        const float expectedZ = from.z + progress * (to.z - from.z); // 장애물에 막히지 않았을 때의 Z 좌표다.
+        if (!(std::hypot(pose.feet.x - expectedX, pose.feet.z - expectedZ) <= epsilon)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+struct LampChecks {
+    bool edgeAnchors = true;    // 모든 가로등의 옆벽·사거리 배치 조건을 충족했는지 나타낸다.
+    bool centerlines = true;    // 열린 통로를 양쪽에서 걸어도 중심선이 유지됐는지 나타낸다.
+    bool sawCrossroads = false; // 사거리의 모서리 배치를 직접 검증했는지 나타낸다.
+};
+
+// TestGeneration이 구조와 객체 셀의 유효성을 확인한 뒤 호출한다.
+// 가로등의 벽 간격과 열린 변마다 이웃 셀을 오가는 실제 이동을 검사한다.
+void CheckGeneratedLamps(const MazeLayout& layout, LampChecks& checks)
+{
+    for (const auto& object : layout.objects) { // 현재 검사할 월드 객체다.
+        if (object.role != ObjectRole::LampObstacle) {
+            continue;
+        }
+        const auto& position = object.transform.position; // 가로등의 공용 월드 좌표다.
+        const Cell cell{static_cast<int>(position.z / CellSize),
+                        static_cast<int>(position.x / CellSize)}; // 가로등이 놓인 셀이다.
+        const Vec3 center = CellCenter(cell); // 해당 셀에서 통로의 중심선이 만나는 위치다.
+        const auto walls = layout.grid.walls[cell.row * layout.grid.cols + cell.col]; // 닫힌 경계의 비트다.
+        checks.sawCrossroads = checks.sawCrossroads || walls == 0;
+        checks.edgeAnchors = CheckLampAnchor(object, center, walls) && checks.edgeAnchors;
+        for (const Neighbor& direction : neighbors) { // 현재 셀에서 페어로 검사할 열린 통로 방향이다.
+            if ((walls & direction.side) != 0) {
+                continue;
+            }
+            const Vec3 other = CellCenter({cell.row + direction.row, cell.col + direction.col}); // 인접 셀의 중심이다.
+            const bool outbound = WalksCenterline(layout, center, other, direction.side); // 현재 셀에서 벗어나는 검사다.
+            const bool inbound = WalksCenterline(layout, other, center, direction.opposite); // 현재 셀로 들어오는 검사다.
+            checks.centerlines = outbound && inbound && checks.centerlines;
+        }
+    }
+}
+
+// TestGeneration이 셀과 객체의 유효성을 확인한 뒤 호출한다. 생성기가 만든 트리의 유일한 경로에서
+// 실제로 방문해야 하는 서로 다른 셀의 수를 구하고, 같은 이격 조건에서 더 많이 탐색할 후보가 있는지 확인한다.
+bool CheckItemExploration(const MazeLayout& layout, const PassageDistances& distances, int entrance)
+{
+    constexpr int targetGap = 6; // 유지해야 할 시작·출구·아이템 간 목표 이격이다.
+    const int exit = static_cast<int>(distances.size()) - 1; // 출구의 행 우선 인덱스다.
+    std::size_t edges = 0; // 양쪽에서 센 열린 통로 수다.
+    std::array<std::bitset<36>, 36> paths; // 각 셀까지 시작점에서 반드시 방문할 셀 집합이다.
+    std::vector<int> candidates; // 시작점과 출구, 가로등을 제외한 후보 인덱스다.
+    for (int cell = 0; cell <= exit; ++cell) {
+        edges += std::count(distances[cell].begin(), distances[cell].end(), 1);
+        if (cell != entrance && distances[exit][cell] % 3 != 0) {
+            candidates.push_back(cell);
+        }
+        for (int via = 0; via <= exit; ++via) { // 시작점에서 현재 셀로 갈 때 경유하는 칸인지 검사한다.
+            if (distances[entrance][via] + distances[via][cell] == distances[entrance][cell]) {
+                paths[cell].set(via);
+            }
+        }
+    }
+    if (edges != 2 * static_cast<std::size_t>(exit)) {
+        return false; // 연결된 미로에서 통로가 셀보다 하나 적을 때만 유일 경로가 성립한다.
+    }
+
+    std::vector<int> selected; // 실제 아이템의 셀 인덱스다.
+    for (const auto& object : layout.objects) {
+        if (object.role != ObjectRole::LampObstacle) {
+            const Vec3& position = object.transform.position; // 셀 인덱스로 바꿀 아이템의 월드 좌표다.
+            selected.push_back(static_cast<int>(position.z / CellSize) * layout.grid.cols +
+                               static_cast<int>(position.x / CellSize));
+        }
+    }
+
+    // 선택된 세 위치와 모든 후보를 같은 척도로 비교한다. 경로 셀 수는 순열 대신 집합의 합으로 구한다.
+    const auto score = [&](int a, int b, int c) {
+        const int gap = std::min({
+            distances[a][b], distances[a][c], distances[b][c],
+            distances[entrance][a], distances[entrance][b], distances[entrance][c],
+            distances[exit][a], distances[exit][b], distances[exit][c],
+        }); // 두 아이템 또는 시작·출구에서 아이템까지의 최소 통로 수다.
+        const auto cells = paths[a] | paths[b] | paths[c] | paths[exit]; // 수집에 필요한 유일 경로들의 합집합이다.
+        return std::tuple{std::min(gap, targetGap), cells.count(), gap};
+    };
+    const auto actual = score(selected[0], selected[1], selected[2]); // 현재 레이아웃의 탐색 점수다.
+    for (std::size_t i = 0; i + 2 < candidates.size(); ++i) {
+        for (std::size_t j = i + 1; j + 1 < candidates.size(); ++j) {
+            for (std::size_t k = j + 1; k < candidates.size(); ++k) {
+                if (score(candidates[i], candidates[j], candidates[k]) > actual) {
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
 // 테스트 진입점이 처음 호출한다. 기본·연속·최대 시드로 실제 생성기를 두 번 실행해 재현성을 검사한다.
 // 완성된 벽의 최단 거리에서 행 우선 첫 최댓값을 찾아 시작점과 비교한 뒤, 객체 배치와 공용 자세를 함께 확인한다.
 void TestGeneration()
 {
     constexpr int expectedSize = 6; // 일반 실행과 시드 지정 실행에서 생성해야 하는 한 변의 셀 수다.
     bool valid = true; // 반복 검사를 모두 통과했는지 여부다.
+    bool exploration = true; // 모든 시드의 아이템 이격과 필수 탐색 범위가 최적인지 나타낸다.
     bool deterministic = true; // 같은 시드의 벽과 배치가 다시 생성되는지 여부다.
+    LampChecks lampChecks; // 가장자리 배치, 통과 여부, 사거리 검사 실행 여부를 누적한다.
     std::set<std::vector<std::uint8_t>> wallPatterns; // 서로 다른 벽 배열의 목록이다.
-    for (std::uint32_t index = 0; index <= 64; ++index) { // 0부터 63과 최대값에 대응하는 순서다.
-        const auto seed = index == 64 ? std::numeric_limits<std::uint32_t>::max() : index; // 검증할 시드다.
+    std::vector<std::uint32_t> seeds(64); // 연속 시드 0부터 63까지 검사할 목록이다.
+    std::iota(seeds.begin(), seeds.end(), 0u);
+    seeds.push_back(372); // Windows x64 생성기에서 가로등을 사거리 (3, 3)에 놓는 시드다.
+    seeds.push_back(std::numeric_limits<std::uint32_t>::max());
+    for (const auto seed : seeds) { // 생성기 실행에 사용할 현재 시드다.
         const auto first = GenerateMazeLayout(seed); // 시드를 처음 사용한 레이아웃이다.
         const auto second = GenerateMazeLayout(seed); // 같은 시드를 다시 사용한 레이아웃이다.
         if (!first || !second) {
             valid = false;
+            exploration = false;
             deterministic = false;
             std::cout << "  생성 실패 시드: " << seed << '\n';
             continue;
         }
-        const auto distances = CheckTopology(*first, expectedSize);
+        const auto distances = CheckTopology(*first, expectedSize); // 검증을 마친 셀 사이의 통로 거리다.
         bool layoutMatches = false; // 벽 검사를 통과한 미로의 배치와 시작 자세를 기록한다.
         if (!distances.empty()) {
-            const auto farthest = std::max_element(distances.begin(), distances.end());
+            const auto& exitDistances = distances.back(); // 출구 셀에서 출발한 거리다.
+            const auto farthest = std::max_element(exitDistances.begin(), exitDistances.end());
             const int entranceIndex = first->entrance.row * expectedSize + first->entrance.col;
-            layoutMatches = (farthest - distances.begin()) == entranceIndex && CheckPlacement(*first, distances) &&
+            layoutMatches = (farthest - exitDistances.begin()) == entranceIndex && CheckPlacement(*first, exitDistances) &&
                             SamePosition(MakeSpawnPose(*first).feet, CellCenter(first->entrance));
+            if (layoutMatches && !CheckItemExploration(*first, distances, entranceIndex)) {
+                exploration = false;
+                std::cout << "  아이템 이격·탐색 범위 검사 실패 시드: " << seed << '\n';
+            }
         }
         if (!layoutMatches) {
             valid = false;
+            exploration = false;
             std::cout << "  구조·시작점·배치 검사 실패 시드: " << seed << '\n';
+        } else {
+            CheckGeneratedLamps(*first, lampChecks);
         }
         if (first->grid.rows != second->grid.rows || first->grid.cols != second->grid.cols ||
             first->grid.walls != second->grid.walls ||
@@ -218,7 +376,10 @@ void TestGeneration()
         }
         wallPatterns.insert(first->grid.walls);
     }
-    Report(valid, "65개 시드의 6×6 크기·단일 출구·벽 대칭·도달성·최원거리 시작점·가로등 간격과 우회 폭·수집품 배치");
+    Report(valid, "66개 시드의 6×6 구조·최원거리 시작점·가로등 간격·수집품 배치");
+    Report(exploration, "66개 시드의 아이템 최소 이격 우선 및 필수 탐색 범위 최대화");
+    Report(valid && lampChecks.edgeAnchors && lampChecks.sawCrossroads, "가로등의 옆벽·사거리 가장자리 배치와 벽 간격");
+    Report(valid && lampChecks.centerlines, "가로등 셀의 열린 방향마다 중앙선 양방향 통과");
     Report(deterministic, "동일 시드의 동일 벽 배열·시작점·출구·객체 배치");
     Report(wallPatterns.size() > 1, "시드 변화에 따른 둘 이상의 벽 배열");
 }

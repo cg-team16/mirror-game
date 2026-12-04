@@ -25,8 +25,11 @@ public:
     // 앱 시작 시 EXE 옆 에셋 경로를 전달받아 MP3를 PCM으로 디코딩한다. 준비에 실패한 음원만 생략한다.
     bool Initialize(const std::filesystem::path& assetFolder);
 
-    // 점프가 수락되거나 충돌 보정 뒤 지면 이동 거리가 기준을 넘을 때 앱이 호출한다.
-    void PlayMotion() const;
+    // 지면 이동 거리가 기준을 넘거나 착지한 프레임에 앱이 호출한다.
+    void PlayWalk() const;
+
+    // 지면에서 공중으로 이륙한 프레임에 앱이 호출한다.
+    void PlayJump() const;
 
     // 세션의 수집 마스크에 새 비트가 생겼을 때 앱이 호출한다.
     void PlayItem() const;
@@ -46,8 +49,12 @@ private:
     // 앱 이벤트가 요청한 PCM을 처음부터 비동기로 큐에 넣는다. 실패한 음원은 보이스가 비어 있다.
     static void Play(const Clip& clip);
 
-    Clip motion_;
-    Clip item_;
+    // 재생을 다시 시작하거나 중단할 때 보이스를 멈추고 이전 PCM 큐를 비운다.
+    static void Stop(const Clip& clip);
+
+    Clip walk_; // 걷기와 착지의 PCM 및 소스 보이스다.
+    Clip jump_; // 이륙의 PCM 및 소스 보이스다.
+    Clip item_; // 아이템 수집의 PCM 및 소스 보이스다.
     IXAudio2* engine_ = nullptr;
     IXAudio2MasteringVoice* output_ = nullptr;
     bool ownsCom_ = false;

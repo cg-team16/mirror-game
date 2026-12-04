@@ -340,29 +340,33 @@ private:
     }
 
     // Draw가 Playing 상태에서 호출한다. 입력→충돌 보정→수집·탈출 순으로 업데이트하며,
-    // 충돌 이후 실제 XZ 이동 거리와 이륙·수집 상태의 변화로 음향 이벤트를 한 번씩 만든다.
+    // 충돌 이후 실제 XZ 이동 거리와 이륙·착지·수집 상태의 변화로 음향 이벤트를 한 번씩 만든다.
     void UpdatePlaying(float deltaSeconds)
     {
-        const auto previous = pose_;
-        const auto previousMask = session_.MakeSceneView(previous).collectedMask;
+        const auto previous = pose_; // 충돌 및 점프 계산을 하기 직전 자세다.
+        const auto previousMask = session_.MakeSceneView(previous).collectedMask; // 이번 수집 전의 아이템 비트다.
         pose_ = prince::StepPlayer(previous, input_.TakeFrameInput(), deltaSeconds,
                                    session_.Layout(), session_.IsExitUnlocked());
 
-        const bool wasGrounded = previous.feet.y <= 0.0f;
-        const bool isGrounded = pose_.feet.y <= 0.0f;
+        const bool wasGrounded = previous.feet.y <= 0.0f; // 이전 프레임의 지면 접촉 상태다.
+        const bool isGrounded = pose_.feet.y <= 0.0f;    // 이동 처리에서 지면에 닿은 발 높이는 0으로 보정된다.
         if (wasGrounded && !isGrounded && pose_.verticalVelocity > 0.0f) {
             stepDistance_ = 0.0f;
-            audio_.PlayMotion();
+            audio_.PlayJump();
+        } else if (!wasGrounded && isGrounded) {
+            stepDistance_ = 0.0f;
+            audio_.PlayWalk();
         } else if (wasGrounded && isGrounded) {
             stepDistance_ += std::hypot(pose_.feet.x - previous.feet.x, pose_.feet.z - previous.feet.z);
             if (stepDistance_ >= StepDistanceMeters) {
                 stepDistance_ -= StepDistanceMeters;
-                audio_.PlayMotion();
+                audio_.PlayWalk();
             }
         }
 
         const bool progressChanged = session_.Advance(previous.feet, pose_.feet);
-        if (session_.MakeSceneView(pose_).collectedMask != previousMask) {
+        const auto collectedMask = session_.MakeSceneView(pose_).collectedMask; // 수집 처리 후의 아이템 비트다.
+        if ((collectedMask & ~previousMask) != 0) {
             audio_.PlayItem();
         }
         const bool showHint = session_.IsNearLockedExit(pose_.feet);
