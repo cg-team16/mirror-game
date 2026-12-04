@@ -9,9 +9,8 @@
 namespace prince {
 namespace {
 
-// 과제에서 공유한 미로 한 변의 셀 수와 전체 셀 수다.
-constexpr int MazeSize = 3;
-constexpr int MazeCellCount = MazeSize * MazeSize;
+constexpr int GeneratedMazeSize = 5; // 기본 실행과 시드 지정 실행에서 생성하는 미로의 한 변이다.
+constexpr int FixtureMazeSize = 3;   // 팀 공용 고정 미로의 한 변이다.
 // 미로 생성과 탐색에서 공통으로 사용할 전체 벽 마스크다.
 constexpr std::uint8_t AllWalls = North | East | South | West;
 // 이웃 벽에서 제거할 비트까지 포함한 한 방향의 이동 정보다.
@@ -30,22 +29,23 @@ constexpr std::array<Direction, 4> Directions{{
     { 0, -1, West,  East},
 }};
 
-// cell을 행 우선 벽 배열의 인덱스로 변환한다. 호출 전에 범위를 확인한다.
-int CellIndex(Cell cell)
+// grid 안의 cell을 행 우선 벽 배열의 인덱스로 변환한다. 호출 전에 범위를 확인한다.
+std::size_t CellIndex(const MazeGrid& grid, Cell cell)
 {
-    return cell.row * MazeSize + cell.col;
+    return static_cast<std::size_t>(cell.row * grid.cols + cell.col);
 }
 
-// 벽 배열의 index를 행과 열로 변환한다.
-Cell CellFromIndex(int index)
+// grid의 벽 배열에 있는 index를 행과 열로 변환한다.
+Cell CellFromIndex(const MazeGrid& grid, std::size_t index)
 {
-    return {index / MazeSize, index % MazeSize};
+    const auto columns = static_cast<std::size_t>(grid.cols); // 행 우선 배열에서 한 행이 차지하는 칸 수다.
+    return {static_cast<int>(index / columns), static_cast<int>(index % columns)};
 }
 
-// cell이 미로 내부인지 확인해 외곽 이웃을 벽 배열에서 조회하지 않게 한다.
-bool IsInside(Cell cell)
+// cell이 grid 내부인지 확인해 외곽 이웃을 벽 배열에서 조회하지 않게 한다.
+bool IsInside(const MazeGrid& grid, Cell cell)
 {
-    return cell.row >= 0 && cell.row < MazeSize && cell.col >= 0 && cell.col < MazeSize;
+    return cell.row >= 0 && cell.row < grid.rows && cell.col >= 0 && cell.col < grid.cols;
 }
 
 // cell에서 direction만큼 이동한 이웃을 반환한다.
@@ -54,13 +54,14 @@ Cell Neighbor(Cell cell, const Direction& direction)
     return {cell.row + direction.rowOffset, cell.col + direction.colOffset};
 }
 
-// 입구와 출구가 정해진 기본 레이아웃에 모든 벽을 채운다.
-MazeLayout MakeBaseLayout()
+// 한 변이 size칸인 레이아웃에 입구·출구를 정하고 모든 벽을 채운다.
+MazeLayout MakeBaseLayout(int size)
 {
     MazeLayout layout; // 벽 생성과 객체 배치에 사용할 공통 레이아웃이다.
-    layout.grid = {MazeSize, MazeSize, std::vector<std::uint8_t>(MazeCellCount, AllWalls)};
+    const auto cellCount = static_cast<std::size_t>(size * size); // 벽 마스크가 필요한 전체 칸 수다.
+    layout.grid = {size, size, std::vector<std::uint8_t>(cellCount, AllWalls)};
     layout.entrance = {0, 0};
-    layout.exitCell = {MazeSize - 1, MazeSize - 1};
+    layout.exitCell = {size - 1, size - 1};
     layout.exitSide = East;
     return layout;
 }
@@ -88,32 +89,37 @@ bool HasReachableGoals(const MazeLayout& layout, const std::array<Cell, 4>& requ
         return false;
     }
 
-    std::array<bool, MazeCellCount> reached{}; // 입구에서 접근한 셀을 표시한다.
-    std::array<Cell, MazeCellCount> queue{};   // 각 셀을 한 번씩만 줄에 넣는다.
-    std::size_t count = 1;                    // 큐에 추가된 셀 수다.
-    reached[CellIndex(layout.entrance)] = true;
-    queue[0] = layout.entrance;
+    const MazeGrid& grid = layout.grid;             // 출구와 아이템까지의 길을 검사할 벽 배열이다.
+    std::vector<bool> reached(grid.walls.size());    // 입구에서 접근한 셀을 표시한다.
+    std::vector<Cell> queue{layout.entrance};        // 각 셀을 한 번씩만 줄에 넣는다.
+    queue.reserve(grid.walls.size());
+    reached[CellIndex(grid, layout.entrance)] = true;
 
     // head는 큐에서 검사할 다음 셀의 인덱스다.
-    for (std::size_t head = 0; head < count; ++head) {
+    for (std::size_t head = 0; head < queue.size(); ++head) {
         const Cell cell = queue[head]; // 이웃 연결을 검사할 셀이다.
-        const std::uint8_t walls = layout.grid.walls[CellIndex(cell)]; // 이 셀에 남은 벽이다.
+        const std::uint8_t walls = grid.walls[CellIndex(grid, cell)]; // 이 셀에 남은 벽이다.
         // direction은 현재 검사하는 출입 방향이다.
         for (const Direction& direction : Directions) {
             const Cell next = Neighbor(cell, direction); // 열린 통로의 목적지 후보다.
-            if ((walls & direction.wall) != 0 || !IsInside(next) || reached[CellIndex(next)]) {
+            if ((walls & direction.wall) != 0 || !IsInside(grid, next)) {
                 continue;
             }
 
-            reached[CellIndex(next)] = true;
-            queue[count++] = next;
+            const std::size_t nextIndex = CellIndex(grid, next); // 실제로 통과할 수 있는 이웃의 인덱스다.
+            if (reached[nextIndex]) {
+                continue;
+            }
+
+            reached[nextIndex] = true;
+            queue.push_back(next);
         }
     }
 
-    return reached[CellIndex(layout.exitCell)] &&
+    return reached[CellIndex(grid, layout.exitCell)] &&
            std::all_of(requiredCells.begin(), requiredCells.end(), [&](Cell cell) {
                // cell은 입구에서 도달해야 하는 객체의 셀이다.
-               return reached[CellIndex(cell)];
+               return reached[CellIndex(grid, cell)];
            });
 }
 
@@ -122,11 +128,14 @@ bool HasReachableGoals(const MazeLayout& layout, const std::array<Cell, 4>& requ
 // seed에서 난수열을 만들고 깊이 우선 탐색으로 모든 셀을 한 번씩 연결한다.
 std::optional<MazeLayout> GenerateMazeLayout(std::uint32_t seed)
 {
-    MazeLayout layout = MakeBaseLayout();    // 시작점과 끝점이 고정된 벽 배열이다.
-    std::mt19937 random(seed);                // 벽 선택과 객체 배치에 함께 사용하는 난수 엔진이다.
-    std::array<bool, MazeCellCount> visited{}; // 미로 생성에서 열린 셀의 방문 여부다.
-    std::vector<Cell> path{layout.entrance};  // 돌아갈 경로를 저장하는 깊이 우선 탐색 스택이다.
-    visited[CellIndex(layout.entrance)] = true;
+    MazeLayout layout = MakeBaseLayout(GeneratedMazeSize); // 입구와 출구를 정한 5×5 레이아웃이다.
+    MazeGrid& grid = layout.grid;                          // 깊이 우선 탐색에서 통로를 연결할 벽 배열이다.
+    std::mt19937 random(seed);                             // 벽 선택과 객체 배치에 함께 사용하는 난수 엔진이다.
+    std::vector<bool> visited(grid.walls.size());           // 각 셀이 통로에 연결되었는지를 기록한다.
+    std::vector<Cell> path{layout.entrance};                // 돌아갈 경로를 저장하는 깊이 우선 탐색 스택이다.
+    const std::size_t entranceIndex = CellIndex(grid, layout.entrance); // 입구의 벽 배열 인덱스다.
+    const std::size_t exitIndex = CellIndex(grid, layout.exitCell);     // 출구의 벽 배열 인덱스다.
+    visited[entranceIndex] = true;
 
     while (!path.empty()) {
         const Cell cell = path.back(); // 아직 연결할 방향을 찾는 경로의 끝 셀이다.
@@ -135,7 +144,7 @@ std::optional<MazeLayout> GenerateMazeLayout(std::uint32_t seed)
         // direction은 현재 검사하는 이웃 방향이다.
         for (const Direction& direction : Directions) {
             const Cell next = Neighbor(cell, direction); // 이번 방향에서 만나는 셀이다.
-            if (IsInside(next) && !visited[CellIndex(next)]) {
+            if (IsInside(grid, next) && !visited[CellIndex(grid, next)]) {
                 candidates[count++] = &direction;
             }
         }
@@ -149,20 +158,21 @@ std::optional<MazeLayout> GenerateMazeLayout(std::uint32_t seed)
         std::uniform_int_distribution<std::size_t> choose(0, count - 1);
         const Direction& chosen = *candidates[choose(random)]; // 이번에 통로를 열 방향이다.
         const Cell next = Neighbor(cell, chosen);             // 해당 통로의 연결 대상이다.
-        layout.grid.walls[CellIndex(cell)] &= static_cast<std::uint8_t>(~chosen.wall);
-        layout.grid.walls[CellIndex(next)] &= static_cast<std::uint8_t>(~chosen.opposite);
-        visited[CellIndex(next)] = true;
+        const std::size_t nextIndex = CellIndex(grid, next);  // 연결할 셀의 벽 배열 인덱스다.
+        grid.walls[CellIndex(grid, cell)] &= static_cast<std::uint8_t>(~chosen.wall);
+        grid.walls[nextIndex] &= static_cast<std::uint8_t>(~chosen.opposite);
+        visited[nextIndex] = true;
         path.push_back(next);
     }
 
     // 외곽의 다른 벽은 유지하고 지정한 출구만 연다.
-    layout.grid.walls[CellIndex(layout.exitCell)] &= static_cast<std::uint8_t>(~layout.exitSide);
+    grid.walls[exitIndex] &= static_cast<std::uint8_t>(~layout.exitSide);
 
     std::vector<Cell> freeCells; // 입구와 출구를 제외한 배치 후보의 목록이다.
     // index는 배치 후보를 찾기 위해 조회하는 벽 배열의 인덱스다.
-    for (int index = 0; index < MazeCellCount; ++index) {
-        if (index != CellIndex(layout.entrance) && index != CellIndex(layout.exitCell)) {
-            freeCells.push_back(CellFromIndex(index));
+    for (std::size_t index = 0; index < grid.walls.size(); ++index) {
+        if (index != entranceIndex && index != exitIndex) {
+            freeCells.push_back(CellFromIndex(grid, index));
         }
     }
     std::shuffle(freeCells.begin(), freeCells.end(), random);
@@ -179,7 +189,7 @@ std::optional<MazeLayout> GenerateMazeLayout(std::uint32_t seed)
 // 검증용 미로를 실행 파일에 내장해 자료 폴더가 없어도 같은 장면을 재현한다.
 MazeLayout MakeFixtureMazeLayout()
 {
-    MazeLayout layout = MakeBaseLayout(); // 팀 예제와 같은 입구·출구를 가진다.
+    MazeLayout layout = MakeBaseLayout(FixtureMazeSize); // 팀 예제의 3×3 크기와 입구·출구를 사용한다.
     layout.grid.walls = {
         11, 9, 3,
          8, 4, 2,

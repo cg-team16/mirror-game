@@ -8,6 +8,7 @@
 #include <limits>
 #include <set>
 #include <utility>
+#include <vector>
 
 namespace {
 
@@ -43,13 +44,17 @@ bool SameObject(const ObjectInstance& left, const ObjectInstance& right)
            left.transform.scale == right.transform.scale && left.solidRadius == right.solidRadius;
 }
 
-// layout의 벽 대칭과 외곽 개방 위치, 시작점에서의 연결성을 독립적으로 확인한다.
-bool CheckTopology(const MazeLayout& layout)
+// layout의 크기가 expectedSize와 일치하며 벽 대칭, 외곽 개방 위치, 연결성을 갖추었는지 확인한다.
+bool CheckTopology(const MazeLayout& layout, int expectedSize)
 {
-    const auto& grid = layout.grid; // 검사할 3×3 벽 배열이다.
-    if (grid.rows != 3 || grid.cols != 3 || grid.walls.size() != 9 ||
+    const auto& grid = layout.grid; // 검사할 미로의 벽 배열이다.
+    const int cellCount = expectedSize * expectedSize; // 기대하는 전체 셀 수다.
+    const int lastCell = cellCount - 1; // 출구 셀의 행 우선 인덱스다.
+    if (grid.rows != expectedSize || grid.cols != expectedSize ||
+        grid.walls.size() != static_cast<std::size_t>(cellCount) ||
         layout.entrance.row != 0 || layout.entrance.col != 0 ||
-        layout.exitCell.row != 2 || layout.exitCell.col != 2 || layout.exitSide != East) {
+        layout.exitCell.row != expectedSize - 1 || layout.exitCell.col != expectedSize - 1 ||
+        layout.exitSide != East) {
         return false;
     }
 
@@ -67,10 +72,10 @@ bool CheckTopology(const MazeLayout& layout)
         { 0, -1, West,  East},
     }; // 북·동·남·서 이웃의 좌표와 벽 비트다.
 
-    std::array<std::array<bool, 9>, 9> connected{}; // 열린 통로의 인접 행렬이다.
-    for (int index = 0; index < 9; ++index) { // 행 우선 순서에서 검사하는 셀 번호다.
-        const int row = index / 3; // 현재 셀의 행이다.
-        const int col = index % 3; // 현재 셀의 열이다.
+    std::vector<std::vector<bool>> connected(cellCount, std::vector<bool>(cellCount)); // 열린 통로의 인접 행렬이다.
+    for (int index = 0; index < cellCount; ++index) { // 행 우선 순서에서 검사하는 셀 번호다.
+        const int row = index / expectedSize; // 현재 셀의 행이다.
+        const int col = index % expectedSize; // 현재 셀의 열이다.
         const auto walls = grid.walls[index]; // 현재 셀의 네 방향 벽 마스크다.
         if (walls > 15) {
             return false;
@@ -80,14 +85,14 @@ bool CheckTopology(const MazeLayout& layout)
             const int nextRow = row + direction.row; // 이웃 셀의 행이다.
             const int nextCol = col + direction.col; // 이웃 셀의 열이다.
             const bool open = (walls & direction.side) == 0; // 현재 셀에서 통과할 수 있는지 나타낸다.
-            if (nextRow < 0 || nextRow >= 3 || nextCol < 0 || nextCol >= 3) {
-                if (open != (index == 8 && direction.side == East)) {
+            if (nextRow < 0 || nextRow >= expectedSize || nextCol < 0 || nextCol >= expectedSize) {
+                if (open != (index == lastCell && direction.side == East)) {
                     return false;
                 }
                 continue;
             }
 
-            const int next = nextRow * 3 + nextCol; // 이웃 셀의 배열 인덱스다.
+            const int next = nextRow * expectedSize + nextCol; // 이웃 셀의 배열 인덱스다.
             if (open != ((grid.walls[next] & direction.opposite) == 0)) {
                 return false;
             }
@@ -95,11 +100,12 @@ bool CheckTopology(const MazeLayout& layout)
         }
     }
 
-    // 닿을 수 있는 셀을 최대 8번 확장하면 9개 셀의 단순 경로를 모두 검사할 수 있다.
-    std::array<bool, 9> reachable{true}; // 시작점을 포함해 도달 가능한 셀을 기록한다.
-    for (int pass = 0; pass < 8; ++pass) { // 통로를 따라 도달 범위를 확장하는 횟수다.
-        for (int from = 0; from < 9; ++from) { // 이미 접근한 출발 셀 후보 인덱스다.
-            for (int to = 0; to < 9; ++to) { // 이번에 접근할 목적지 셀 후보 인덱스다.
+    // 최장 단순 경로의 통로 수만큼 도달 범위를 확장한다.
+    std::vector<bool> reachable(cellCount); // 시작점을 포함해 도달 가능한 셀을 기록한다.
+    reachable[0] = true;
+    for (int pass = 0; pass < cellCount - 1; ++pass) { // 통로를 따라 도달 범위를 확장하는 횟수다.
+        for (int from = 0; from < cellCount; ++from) { // 이미 접근한 출발 셀 후보 인덱스다.
+            for (int to = 0; to < cellCount; ++to) { // 이번에 접근할 목적지 셀 후보 인덱스다.
                 reachable[to] = reachable[to] || (reachable[from] && connected[from][to]);
             }
         }
@@ -132,8 +138,9 @@ bool CheckPlacement(const MazeLayout& layout)
         // expectedModel은 역할과 SOR 모델 사이의 일치 여부를 검사하는 기준이다.
         const float radius = isLamp ? LampCollisionRadius * object.transform.scale : 0.0f; // 배율을 반영한 반경이다.
         const float clearance = CellSize * 0.5f - WallThickness * 0.5f - radius; // 중심 장애물과 벽 사이의 폭이다.
-        if (cell.row < 0 || cell.row >= 3 || cell.col < 0 || cell.col >= 3 ||
-            (cell.row == 0 && cell.col == 0) || (cell.row == 2 && cell.col == 2) ||
+        if (cell.row < 0 || cell.row >= layout.grid.rows || cell.col < 0 || cell.col >= layout.grid.cols ||
+            (cell.row == layout.entrance.row && cell.col == layout.entrance.col) ||
+            (cell.row == layout.exitCell.row && cell.col == layout.exitCell.col) ||
             !SamePosition(position, CellCenter(cell)) || object.transform.scale <= 0 ||
             object.model != expectedModel || object.solidRadius != radius ||
             (isLamp && clearance <= PlayerRadius * 2.0f) ||
@@ -148,6 +155,7 @@ bool CheckPlacement(const MazeLayout& layout)
 // 기본 시드, 인접 시드 64개, 최대 시드에서 생성 결과와 시드 재현성을 확인한다.
 void TestGeneration()
 {
+    constexpr int expectedSize = 5; // 일반 실행과 시드 지정 실행에서 생성해야 하는 한 변의 셀 수다.
     bool valid = true; // 반복 검사를 모두 통과했는지 여부다.
     bool deterministic = true; // 같은 시드의 벽과 배치가 다시 생성되는지 여부다.
     std::set<std::vector<std::uint8_t>> wallPatterns; // 서로 다른 벽 배열의 목록이다.
@@ -161,11 +169,12 @@ void TestGeneration()
             std::cout << "  생성 실패 시드: " << seed << '\n';
             continue;
         }
-        if (!CheckTopology(*first) || !CheckPlacement(*first)) {
+        if (!CheckTopology(*first, expectedSize) || !CheckPlacement(*first)) {
             valid = false;
             std::cout << "  구조 또는 배치 실패 시드: " << seed << '\n';
         }
-        if (first->grid.walls != second->grid.walls ||
+        if (first->grid.rows != second->grid.rows || first->grid.cols != second->grid.cols ||
+            first->grid.walls != second->grid.walls ||
             first->objects.size() != second->objects.size()) {
             deterministic = false;
             continue;
@@ -175,7 +184,7 @@ void TestGeneration()
         }
         wallPatterns.insert(first->grid.walls);
     }
-    Report(valid, "65개 시드의 외곽·벽 대칭·도달성·객체 배치·가로등 우회 폭");
+    Report(valid, "65개 시드의 5×5 크기·외곽·벽 대칭·도달성·객체 배치·가로등 우회 폭");
     Report(deterministic, "동일 시드의 동일 벽 배열과 객체 배치");
     Report(wallPatterns.size() > 1, "시드 변화에 따른 둘 이상의 벽 배열");
 }
@@ -192,7 +201,7 @@ void TestFixture()
         {4, ModelId::LampPost, ObjectRole::LampObstacle, {{4.5f, 0, 4.5f}, 0, 1}, 0.30f},
     }}; // 문서의 ID, 역할, 위치와 반경이다.
 
-    bool same = CheckTopology(layout) && layout.grid.walls == expectedWalls &&
+    bool same = CheckTopology(layout, 3) && layout.grid.walls == expectedWalls &&
                 layout.objects.size() == expectedObjects.size(); // 정확한 구조와 객체 수가 일치하는지 기록한다.
     for (std::size_t index = 0; same && index < expectedObjects.size(); ++index) { // 비교할 객체 인덱스다.
         same = SameObject(layout.objects[index], expectedObjects[index]);
