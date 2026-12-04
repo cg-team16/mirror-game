@@ -16,6 +16,12 @@ constexpr int FixtureMazeSize = 3;   // 팀 공용 고정 미로의 한 변이�
 constexpr int LampSpacing = 3;      // 출구부터 최단 통로를 잴 때 가로등 사이의 칸 간격이다.
 constexpr int DesiredItemGap = 6;   // 아이템끼리 및 시작·출구에서 확보할 목표 통로 수다.
 constexpr float ModelScale = 1.0f;  // SOR 모델 원본의 실물 크기를 적용한다.
+constexpr float LampWallGap = 0.15f; // 벽 안쪽 표면과 가로등 충돌 원 사이에 두는 간격이다.
+constexpr float LampSolidRadius = LampCollisionRadius * ModelScale; // 배율을 적용한 가로등의 월드 충돌 반경이다.
+constexpr float LampEdgeOffset = (CellSize - WallThickness) * 0.5f - LampSolidRadius - LampWallGap;
+// LampEdgeOffset은 셀 중심에서 벽을 향해 이동하는 거리다. 열린 통로의 중심선을 지나는 플레이어와
+// 가로등의 충돌 원이 겹치지 않도록 공용 치수가 바뀔 때도 두 반경의 합보다 큰지 빌드에서 검증한다.
+static_assert(LampEdgeOffset > LampSolidRadius + PlayerRadius, "Keep the passage centerline clear of lamps");
 // 미로 생성과 탐색에서 공통으로 사용할 전체 벽 마스크다.
 constexpr std::uint8_t AllWalls = North | East | South | West;
 // 이웃 벽에서 제거할 비트까지 포함한 한 방향의 이동 정보다.
@@ -88,14 +94,31 @@ void PlaceItems(MazeLayout& layout, const std::array<Cell, 3>& cells)
     };
 }
 
-// 일반·고정 미로가 가로등 한 개의 셀을 정하면 수집품 뒤에 같은 SOR 모델의 인스턴스를 추가한다.
-// 월드가 기둥과 광원을 함께 그리도록 밑면 변환을 넘기고, 플레이어 충돌에는 배율을 적용한 원 반경을 제공한다.
-void PlaceLamp(MazeLayout& layout, Cell cell)
+// GenerateMazeLayout이 가로등을 놓을 셀을 정한 뒤 호출한다. 셀의 벽 비트와 공용 치수로
+// 열린 통로의 옆 벽을 찾고, 셀 중앙에서 XZ 평행이동으로 가로등 밑면의 월드 좌표를 구한다(CG_04 40쪽).
+Vec3 LampPosition(const MazeGrid& grid, Cell cell)
 {
-    const auto id = static_cast<std::uint32_t>(layout.objects.size() + 1);
+    const Vec3 center = CellCenter(cell); // XZ 평행이동을 시작하는 셀의 중심 좌표다.
+    const auto walls = grid.walls[CellIndex(grid, cell)]; // 현재 셀에서 닫힌 네 경계를 나타내는 비트다.
+    const auto openings = AllWalls & ~walls; // 가로등 옆을 지나는 통로가 있는 방향을 나타내는 비트다.
+    for (const Direction& direction : Directions) { // 북·동·남·서 순서대로 벽 후보를 확인한다.
+        const auto axis = direction.wall | direction.opposite; // 후보 방향과 같은 축인 두 경계다.
+        if ((walls & direction.wall) != 0 && (openings & ~axis) != 0) {
+            return {center.x + direction.colOffset * LampEdgeOffset, center.y,
+                    center.z + direction.rowOffset * LampEdgeOffset};
+        }
+    }
+    // 사방이 열린 교차로는 두 축의 중심선을 비우도록 북서 모서리 안쪽으로 이동한다.
+    return {center.x - LampEdgeOffset, center.y, center.z - LampEdgeOffset};
+}
+
+// 일반·고정 미로가 가로등 밑면의 월드 좌표를 정하면 수집품 뒤에 SOR 모델 인스턴스를 추가한다.
+// 월드는 같은 변환으로 기둥과 광원을 배치하고, 플레이어 이동은 이 밑면과 충돌 반경으로 겹침을 판정한다.
+void PlaceLamp(MazeLayout& layout, Vec3 position)
+{
+    const auto id = static_cast<std::uint32_t>(layout.objects.size() + 1); // 기존 객체 뒤에 부여할 가로등 ID다.
     layout.objects.push_back({id, ModelId::LampPost, ObjectRole::LampObstacle,
-                              {CellCenter(cell), 0.0f, ModelScale},
-                              LampCollisionRadius * ModelScale});
+                              {position, 0.0f, ModelScale}, LampSolidRadius});
 }
 
 // GenerateMazeLayout이 시작점, 가로등, 수집품이 놓일 칸을 고르기 전에 호출한다.
@@ -182,8 +205,8 @@ std::array<std::size_t, 3> SelectItemCells(const Distances& distances,
 }
 
 // 앱이 기본값이나 --seed로 플레이를 준비하면 호출한다. seed로 같은 순서의 통로와 아이템 배치를 재현한다.
-// DFS로 뚫은 통로에서 출구까지 가장 먼 셀을 시작점으로 선택하고, 거리 배열을 기준으로 가로등과 아이템을 배치한다.
-// 연결 및 장애물 여유 폭이 충족되면 월드 렌더링과 이동·수집에 공유할 레이아웃을 반환한다(CG_FinalProject 5~6쪽, 20~25쪽).
+// DFS로 뚫은 통로에서 출구까지 가장 먼 셀을 시작점으로 선택하고, 거리 배열을 기준으로 객체 셀을 배치한다.
+// 셀의 열린 방향에 맞춰 가로등을 통로 가장자리로 옮긴 뒤 렌더링과 이동·수집에 공유할 레이아웃을 반환한다(CG_FinalProject 5~6쪽, 20~25쪽).
 std::optional<MazeLayout> GenerateMazeLayout(std::uint32_t seed)
 {
     MazeLayout layout = MakeBaseLayout(GeneratedMazeSize); // 6×6 벽 배열과 고정 출구를 만든다.
@@ -264,19 +287,8 @@ std::optional<MazeLayout> GenerateMazeLayout(std::uint32_t seed)
     std::shuffle(selected.begin(), selected.end(), random);
     PlaceItems(layout, {CellFromIndex(grid, selected[0]), CellFromIndex(grid, selected[1]),
                         CellFromIndex(grid, selected[2])});
-    for (const Cell lampCell : lampCells) {
-        PlaceLamp(layout, lampCell);
-    }
-
-    // 셀 중앙의 가로등 반경을 빼도 가장 가까운 벽 안쪽까지 플레이어 지름이 들어가는지 검사한다.
-    const float halfClearWidth = (CellSize - WallThickness) * 0.5f;
-    const bool lampsPassable = std::all_of(layout.objects.begin(), layout.objects.end(),
-        [halfClearWidth](const ObjectInstance& object) {
-            return object.role != ObjectRole::LampObstacle ||
-                   halfClearWidth - object.solidRadius >= 2.0f * PlayerRadius;
-        });
-    if (!lampsPassable) {
-        return std::nullopt;
+    for (const Cell lampCell : lampCells) { // 벽 비트에 맞춰 가장자리 위치를 구할 가로등 셀이다.
+        PlaceLamp(layout, LampPosition(grid, lampCell));
     }
     return layout;
 }
@@ -292,7 +304,7 @@ MazeLayout MakeFixtureMazeLayout()
         12, 5, 4,
     };
     PlaceItems(layout, {{{1, 0}, {0, 2}, {2, 1}}});
-    PlaceLamp(layout, {1, 1});
+    PlaceLamp(layout, CellCenter({1, 1}));
     return layout;
 }
 
