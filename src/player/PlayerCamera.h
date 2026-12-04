@@ -23,7 +23,15 @@ struct CameraSettings {
     float farPlane = 200.0f;   // 이보다 먼 물체는 잘린다(m). ②의 하늘 구(반지름 40 m)보다 크게 둔다.
 };
 
-// 자세와 창 크기(픽셀)로 View·Projection 행렬을 만든다. height가 0이면 비율을 1로 본다.
+// ④가 탈출 후 결과 화면을 표시하기까지 사용하는 카메라 상승 시간(초)이다.
+inline constexpr float EscapeCameraDurationSeconds = 3.0f;
+
+// ④가 열린 출구 통과 직후부터 매 프레임 호출한다. 통과 자세와 미로의 출구 방향을 받아
+// elapsedSeconds 동안 시점이 바깥쪽 위로 이동하게 한다. 결과 화면에서도 같은 시계를 전달한다.
+PlayerPose MakeEscapeCameraPose(const PlayerPose& crossingPose, Wall exitSide, float elapsedSeconds);
+
+// ④가 정상 플레이나 탈출 자세를 얻은 뒤 호출한다. 주어진 자세와 창 크기(픽셀)로
+// 월드 렌더러가 읽을 View·Projection 행렬을 만든다. height가 0이면 비율을 1로 본다.
 CameraMatrices MakeCameraMatrices(const PlayerPose& pose, int width, int height,
                                   const CameraSettings& settings = {});
 
