@@ -1,8 +1,4 @@
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX  // windows.h의 min·max 매크로가 std::min·std::max를 망가뜨리지 않게 한다.
-#include <windows.h>
-#include <commdlg.h>
-
+#include "ModelerControls.h"
 #include "ModelPresets.h"
 #include "ModelerView.h"
 #include "ProfileEditor.h"
@@ -10,6 +6,9 @@
 #include "platform/OpenGlHost.h"
 #include "shared/MeshIo.h"
 
+#include <commdlg.h>
+
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -21,19 +20,9 @@
 namespace {
 
 using prince::ModelPreset;
+using prince::Utf8ToWide;
 
 constexpr double DegreesPerSecond = 40.0;  // 미리보기가 Y축으로 도는 속도
-
-std::wstring Utf8ToWide(const std::string& text)
-{
-    if (text.empty()) {
-        return {};
-    }
-    const int length = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
-    std::wstring wide(static_cast<std::size_t>(length), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), wide.data(), length);
-    return wide;
-}
 
 // 메시 크기를 "정점 n개, 삼각형 m개 · 반경 0.275 m, 높이 0.747 m" 형태로 적는다.
 std::wstring DescribeMesh(const prince::MeshData& mesh)
@@ -95,6 +84,9 @@ int ExportPresets(const std::wstring& folderText)
 // ---- 대화형 모델러 ------------------------------------------------------------------------
 
 prince::ProfileEditor editor;
+void SaveEditedModel();
+void ShowControls();
+prince::ModelerControls controls(editor, SaveEditedModel, ShowControls);
 bool controlDown = false;
 const auto previewStart = std::chrono::steady_clock::now();
 std::wstring lastTitle;
@@ -110,19 +102,25 @@ void ShowControls()
 {
     MessageBoxW(ModelerWindow(),
                 L"왼쪽 화면의 회전축 오른쪽을 클릭해 점을 추가합니다.\n"
-                L"기존 점을 끌어 옮기고, 오른쪽 클릭이나 Delete로 지웁니다.\n\n"
+                L"기존 점을 끌어 옮기고, 오른쪽 클릭이나 Delete로 지웁니다.\n"
+                L"점 좌표에서 입력 순서와 반경·높이를 확인하고 조정할 수 있습니다.\n\n"
                 L"1~4로 장미·별·모자·가로등을 불러오고 N으로 빈 윤곽을 시작합니다.\n"
                 L"F를 누르면 현재 윤곽에 화면을 맞춥니다.\n"
-                L"← / →로 회전 간격을 바꿉니다. 별 단면은 36도로 고정됩니다.\n"
+                L"분할 수 또는 회전 간격을 입력합니다. 별에서는 형상 설정에서 꼭짓점 수를 바꿉니다.\n"
+                L"화면에 포커스가 있을 때 ← / →로 분할 수를 바꿀 수 있습니다.\n"
                 L"Ctrl+S로 현재 메시를 .dat 파일에 저장합니다. Esc로 닫습니다.",
                 L"SOR 모델러 사용법", MB_OK | MB_ICONINFORMATION);
 }
 
 void SaveEditedModel()
 {
+    const HWND window = ModelerWindow();
+    if (!controls.HasValidResolution()) {
+        MessageBoxW(window, controls.ResolutionError(), L"저장할 메시지가 없습니다", MB_OK | MB_ICONWARNING);
+        return;
+    }
     // 키 입력이 다음 그리기보다 먼저 올 수 있으므로 저장 전에 최신 윤곽으로 메시를 만든다.
     editor.RefreshMesh();
-    const HWND window = ModelerWindow();
     const prince::MeshData* mesh = editor.CurrentMesh();
     if (mesh == nullptr) {
         const auto message = Utf8ToWide(editor.MeshError());
@@ -178,13 +176,13 @@ void HandleKey(int key, bool pressed)
         return;
     }
     if (key >= '1' && key <= '4') {
-        editor.LoadPreset(static_cast<std::size_t>(key - '1'));
+        controls.LoadPreset(static_cast<std::size_t>(key - '1'));
         return;
     }
 
     switch (key) {
     case 'N':
-        editor.NewProfile();
+        controls.NewProfile();
         break;
     case 'F':
         editor.FitProfile();
@@ -193,10 +191,10 @@ void HandleKey(int key, bool pressed)
         editor.DeleteSelectedPoint();
         break;
     case VK_LEFT:
-        editor.ChangeStep(-1);
+        controls.AdjustSegments(-1);
         break;
     case VK_RIGHT:
-        editor.ChangeStep(1);
+        controls.AdjustSegments(1);
         break;
     case 'S':
         if (controlDown) {
@@ -213,36 +211,45 @@ void HandleKey(int key, bool pressed)
 
 void HandleMouseButton(prince::MouseButton button, bool pressed, int x, int y)
 {
+    const int canvasY = y - prince::ModelerControls::CanvasTop;
     if (button == prince::MouseButton::Left) {
         if (pressed) {
-            editor.BeginEdit(x, y);
+            editor.BeginEdit(x, canvasY);
         } else {
             editor.EndEdit();
         }
     } else if (button == prince::MouseButton::Right && pressed) {
-        editor.DeletePointAt(x, y);
+        editor.DeletePointAt(x, canvasY);
     }
 }
 
 void DrawFrame(int width, int height)
 {
-    editor.Resize(width, height);
+    static bool attached = false;
+    if (!attached) {
+        if (!controls.Attach(ModelerWindow())) {
+            MessageBoxW(ModelerWindow(), L"모델러 조작 영역을 만들 수 없습니다.", L"SOR 모델러", MB_OK | MB_ICONERROR);
+            PostQuitMessage(1);
+            return;
+        }
+        attached = true;
+    }
+    constexpr int top = prince::ModelerControls::CanvasTop;
+    constexpr int bottom = prince::ModelerControls::CanvasBottom;
+    controls.Layout(width, height);
+    editor.Resize(width, std::max(0, height - top - bottom));
     editor.RefreshMesh();
+    controls.UpdateStatus();
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - previewStart).count();
     const auto yaw = static_cast<float>(std::fmod(seconds * DegreesPerSecond, 360.0));
-    const auto view = editor.View(yaw);
-    prince::DrawModelerView(width, height, view);
+    auto view = editor.View(yaw);
+    controls.ApplyViewSettings(view);
+    prince::DrawModelerView(width, height, top, bottom, view);
 
-    // 제목에는 모델, 점 개수, 회전 간격을 표시해 편집 결과를 바로 확인할 수 있게 한다.
+    // 상세 설정과 생성 결과는 창 안의 입력 및 상태 표시줄에서 확인한다.
     const ModelPreset* preset = editor.Preset();
     std::wstring title = L"SOR 모델러 | ";
     title += preset != nullptr ? preset->displayName : L"새 프로파일";
-    title += L" · " + std::to_wstring(editor.StepDegrees()) + L"°";
-    title += L" · 점 " + std::to_wstring(view.profile->size()) + L"개";
-    if (view.mesh == nullptr) {
-        title += L" · 윤곽 확인";
-    }
-    title += L" | F1 사용법";
     if (const HWND window = ModelerWindow(); window != nullptr && title != lastTitle) {
         SetWindowTextW(window, title.c_str());
         lastTitle = std::move(title);
@@ -263,11 +270,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR commandLine, int)
     prince::OpenGlInputCallbacks callbacks;
     callbacks.onKey = HandleKey;
     callbacks.onMouseButton = HandleMouseButton;
-    callbacks.onCursorMove = [](int x, int y) { editor.MovePoint(x, y); };
+    callbacks.onCursorMove = [](int x, int y) { editor.MovePoint(x, y - prince::ModelerControls::CanvasTop); };
     callbacks.onFocusLost = [] {
         // 창 밖으로 나가거나 저장 대화상자를 열면 이전 눌림 상태가 이어지지 않게 정리한다.
         controlDown = false;
         editor.EndEdit();
     };
-    return prince::RunOpenGlWindow(L"SOR 모델러 | F1 사용법", DrawFrame, callbacks);
+    return prince::RunOpenGlWindow(L"SOR 모델러", DrawFrame, callbacks);
 }

@@ -23,25 +23,31 @@ public:
     void EndEdit();
     void DeletePointAt(int x, int y);
     void DeleteSelectedPoint();
-    void ChangeStep(int direction);
+    void ReplaceProfile(std::vector<ProfilePoint> profile, std::optional<std::size_t> selectedPoint);
+    bool SetSegments(int segments);
+    bool SetOptions(SorOptions options, std::string& error);
 
     void RefreshMesh();
     ModelerViewState View(float yawDegrees) const;
     const MeshData* CurrentMesh() const;
     const ModelPreset* Preset() const { return preset_; }
-    int StepDegrees() const { return stepDegrees_; }
+    const std::vector<ProfilePoint>& Profile() const { return profile_; }
+    std::optional<std::size_t> SelectedPoint() const { return selectedPoint_; }
+    int Segments() const { return segments_; }
+    const SorOptions& Options() const { return options_; }
     const std::string& MeshError() const { return meshError_; }
 
 private:
-    static constexpr int DefaultStepDegrees = 15;
+    static constexpr int DefaultSegments = 24;
 
     std::optional<std::size_t> FindPoint(int x, int y) const;
     std::size_t InsertionIndex(int x, int y) const;
     ProfilePoint PointAt(double x, double y) const;
 
-    const ModelPreset* preset_ = nullptr;  // 정적 프리셋은 읽기 전용이며 profile_만 편집한다.
+    const ModelPreset* preset_ = nullptr;  // 이름과 저장 파일명만 참조한다.
     std::vector<ProfilePoint> profile_;
-    int stepDegrees_ = DefaultStepDegrees;
+    SorOptions options_;
+    int segments_ = DefaultSegments;
 
     int windowWidth_ = 0;
     int windowHeight_ = 0;

@@ -9,19 +9,32 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace prince {
 namespace {
 
 constexpr double Pi = 3.14159265358979323846;
 constexpr double GridSpacing = 0.1;  // 두 화면 모두 10 cm 간격으로 바닥 격자를 그린다.
+constexpr float BandRed = 17 / 255.0f;
+constexpr float BandGreen = 24 / 255.0f;
+constexpr float BandBlue = 38 / 255.0f;
+
+double GridSpacingFor(double span)
+{
+    // 큰 좌표를 직접 입력해도 한 화면에서 그리는 격자선 수를 제한한다.
+    constexpr double MaxGridIntervals = 100.0;
+    return GridSpacing * std::max(1.0, std::ceil(span / (GridSpacing * MaxGridIntervals)));
+}
 
 // 3D 화면은 프로파일이 아니라 완성된 메시의 범위에 카메라를 맞춘다. 세운 별처럼 메시가 프로파일과 다른 방향일 수 있다.
 ProfileBounds MeasureMeshBounds(const MeshData& mesh)
 {
     const MeshExtent extent = MeasureMesh(mesh);
     ProfileBounds bounds;
-    bounds.maxRadius = std::max(extent.maxRadius, 0.05f);
+    bounds.maxRadius = std::isfinite(extent.maxRadius)
+        ? std::max(extent.maxRadius, 0.05f)
+        : std::sqrt(2.0) * std::numeric_limits<float>::max();
     bounds.minHeight = extent.minY;
     bounds.maxHeight = std::max(extent.maxY, extent.minY + 0.05f);
     return bounds;
@@ -56,15 +69,16 @@ void DrawProfileView(const ProfileViewport& viewport, const std::vector<ProfileP
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
 
-    // 10 cm 격자
+    // 작은 모델의 10 cm 격자를 유지하면서, 넓은 범위를 표시할 때 간격을 늘린다.
+    const double gridSpacing = GridSpacingFor(std::max(right - left, top - bottom));
     glLineWidth(1.0f);
     glColor3f(0.12f, 0.16f, 0.24f);
     glBegin(GL_LINES);
-    for (double x = std::floor(left / GridSpacing) * GridSpacing; x <= right; x += GridSpacing) {
+    for (double x = std::floor(left / gridSpacing) * gridSpacing; x <= right; x += gridSpacing) {
         glVertex2d(x, bottom);
         glVertex2d(x, top);
     }
-    for (double y = std::floor(bottom / GridSpacing) * GridSpacing; y <= top; y += GridSpacing) {
+    for (double y = std::floor(bottom / gridSpacing) * gridSpacing; y <= top; y += gridSpacing) {
         glVertex2d(left, y);
         glVertex2d(right, y);
     }
@@ -185,9 +199,10 @@ void SetupLighting()
 // y = 0 바닥에 격자를 그린다. 모델의 원점(바닥 중심)이 바닥에 닿는지 확인하는 기준선이다.
 void DrawFloorGrid(double halfSize)
 {
+    const double gridSpacing = GridSpacingFor(2.0 * halfSize);
     glColor3f(0.20f, 0.25f, 0.34f);
     glBegin(GL_LINES);
-    for (double t = -halfSize; t <= halfSize + 1e-9; t += GridSpacing) {
+    for (double t = -halfSize; t <= halfSize + 1e-9; t += gridSpacing) {
         glVertex3d(t, 0.0, -halfSize);
         glVertex3d(t, 0.0, halfSize);
         glVertex3d(-halfSize, 0.0, t);
@@ -202,7 +217,7 @@ void DrawMeshPreview(int width, int height, const ModelerViewState& state, const
     constexpr double FovY = 35.0;
     const double aspect = static_cast<double>(width) / height;
     const double halfHeight = (bounds.maxHeight - bounds.minHeight) * 0.5;
-    const double radius = std::sqrt(halfHeight * halfHeight + static_cast<double>(bounds.maxRadius) * bounds.maxRadius);
+    const double radius = std::hypot(halfHeight, bounds.maxRadius);
     double distance = radius / std::sin(FovY * Pi / 360.0) * 1.05;
     if (aspect < 1.0) {
         distance /= aspect;  // 화면이 세로로 길면 가로 시야가 좁으므로 더 물러선다.
@@ -215,13 +230,15 @@ void DrawMeshPreview(int width, int height, const ModelerViewState& state, const
 
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
-    SetupLighting();
+    if (state.showLighting) {
+        SetupLighting();
+    }
     // OpenGL은 나중에 호출한 변환이 정점에 먼저 적용된다(CTM = CTM · M, 수업 Prac06).
     // 정점 기준 순서: 중간 높이를 원점으로 내림 → Y축으로 돌려 봄(Model) → 20도 내려다봄 → 카메라 앞으로 밀어냄(View)
-    glTranslatef(0.0f, 0.0f, static_cast<GLfloat>(-distance));
+    glTranslated(0.0, 0.0, -distance);
     glRotatef(20.0f, 1.0f, 0.0f, 0.0f);
     glRotatef(state.yawDegrees, 0.0f, 1.0f, 0.0f);
-    glTranslatef(0.0f, static_cast<GLfloat>(-centerHeight), 0.0f);
+    glTranslated(0.0, -centerHeight, 0.0);
 
     glEnable(GL_DEPTH_TEST);  // 08강 Z-buffer: 가까운 면만 남긴다.
 
@@ -240,7 +257,11 @@ void DrawMeshPreview(int width, int height, const ModelerViewState& state, const
     glEnable(GL_CULL_FACE);
     glCullFace(GL_BACK);
     glFrontFace(GL_CCW);
-    glEnable(GL_LIGHTING);
+    if (state.showLighting) {
+        glEnable(GL_LIGHTING);
+    } else {
+        glColor3f(0.86f, 0.62f, 0.42f);
+    }
     glShadeModel(GL_SMOOTH);  // 정점 법선으로 계산한 밝기를 면 안에서 보간한다(Gouraud 셰이딩).
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
     glEnable(GL_POLYGON_OFFSET_FILL);
@@ -265,27 +286,34 @@ void DrawMeshPreview(int width, int height, const ModelerViewState& state, const
 
 }  // namespace
 
-void DrawModelerView(int width, int height, const ModelerViewState& state)
+void DrawModelerView(int width, int height, int top, int bottom, const ModelerViewState& state)
 {
     if (width <= 0 || height <= 0) {
         return;
     }
     const int profileWidth = ProfilePanelWidth(width);
     const int previewWidth = width - profileWidth;
+    const int contentHeight = height - top - bottom;
 
-    ClearRegion(0, 0, profileWidth, height, 0.06f, 0.09f, 0.15f);
-    ClearRegion(profileWidth, 0, previewWidth, height, 0.03f, 0.04f, 0.08f);
+    ClearRegion(0, 0, width, std::min(bottom, height), BandRed, BandGreen, BandBlue);
+    ClearRegion(0, std::max(0, height - top), width, std::min(top, height), BandRed, BandGreen, BandBlue);
+    if (contentHeight <= 0) {
+        return;
+    }
+
+    ClearRegion(0, bottom, profileWidth, contentHeight, 0.06f, 0.09f, 0.15f);
+    ClearRegion(profileWidth, bottom, previewWidth, contentHeight, 0.03f, 0.04f, 0.08f);
 
     if (state.profile != nullptr && profileWidth > 0) {
         ProfileViewport viewport;
         if (state.profileViewport != nullptr && state.profileViewport->width == profileWidth
-            && state.profileViewport->height == height) {
+            && state.profileViewport->height == contentHeight) {
             viewport = *state.profileViewport;
         } else {
             // 편집기 없이 그림만 요청한 경우에는 지금 표시할 점 전체에 화면을 맞춘다.
-            viewport = MakeProfileViewport(width, height, MeasureProfileBounds(*state.profile));
+            viewport = MakeProfileViewport(width, contentHeight, MeasureProfileBounds(*state.profile));
         }
-        glViewport(0, 0, profileWidth, height);
+        glViewport(0, bottom, profileWidth, contentHeight);
         DrawProfileView(viewport, *state.profile, state.selectedPoint);
     }
 
@@ -295,8 +323,8 @@ void DrawModelerView(int width, int height, const ModelerViewState& state)
             compiledVersion = state.meshVersion;
             listReady = true;
         }
-        glViewport(profileWidth, 0, previewWidth, height);
-        DrawMeshPreview(previewWidth, height, state, MeasureMeshBounds(*state.mesh));
+        glViewport(profileWidth, bottom, previewWidth, contentHeight);
+        DrawMeshPreview(previewWidth, contentHeight, state, MeasureMeshBounds(*state.mesh));
     }
 
     // 다음 그리기 코드가 창 전체를 쓰도록 뷰포트를 되돌린다.

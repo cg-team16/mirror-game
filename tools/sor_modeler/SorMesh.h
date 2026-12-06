@@ -17,6 +17,10 @@ struct ProfilePoint {
 // docs/data/mesh-format.md: 360의 약수이고, 둘레가 최소 3분할(간격 120도 이하)이어야 한다.
 bool IsValidSorStep(int stepDegrees);
 
+constexpr int MinSorSegments = 3;
+constexpr int MaxSorSegments = 360;
+bool IsValidSorSegmentCount(int segments);
+
 // 높이 구간 하나에 넣는 둘레 방향 물결이다. 꽃잎, 잎, 말려 올라간 챙처럼 둘레를 따라
 // 반경이나 높이가 커졌다 작아지는 모양을 만든다. 볼록한 곳의 세기 w는 각 정점의 각도로 정한다.
 //   Δ = 가장 가까운 볼록한 곳 가운데 방향과의 각도 차 (볼록한 곳은 360 / count도마다 있다)
@@ -32,7 +36,7 @@ struct RingWave {
     int count = 1;                      // 한 바퀴에 생기는 볼록한 부분(꽃잎·잎·말림)의 개수
     float fromHeight = 0.0f;            // 이 높이(m) 이상인 프로파일 점에만 적용한다.
     float toHeight = 1000.0f;           // 이 높이(m) 이하인 프로파일 점에만 적용한다.
-    float minRadius = 0.0f;             // 반경이 이보다 큰 점에만 적용하고, 반경을 줄일 때 기준(줄기 표면)이 된다.
+    float minRadius = 0.0f;             // 0 이상. 반경이 이보다 큰 점에 적용하고, 줄어드는 반경의 기준(줄기 표면)이 된다.
     float phaseDegrees = 0.0f;          // 볼록한 부분이 향하는 방향을 돌리는 각도(도)
     float twistDegreesPerMeter = 0.0f;  // 1 m 올라갈 때 볼록한 부분이 도는 각도
     float sharpness = 1.0f;             // 0.1 이상. 클수록 볼록한 부분이 좁아진다.
@@ -53,7 +57,7 @@ struct RingWave {
 struct SorOptions {
     // 0이면 쓰지 않는다. 3 이상이면 별 단면 모드로, 둘레를 (꼭짓점 수 × 2)로 나눈 뒤
     // 짝수 번째 분할은 바깥 반경, 홀수 번째 분할은 안쪽 반경을 써서 단면을 별 모양으로 만든다.
-    // 이때 회전 간격은 180 / 꼭짓점 수여야 한다(꼭짓점 5개면 36도).
+    // 이때 분할 수는 꼭짓점 수의 2배여야 한다(꼭짓점 5개면 10분할, 36도).
     int starPoints = 0;
     float starInnerRatio = 0.45f;  // 안쪽 꼭짓점 반경 ÷ 바깥 꼭짓점 반경 (0보다 크고 1 이하)
     // 둘레 방향 물결 목록. 한 점에 여러 물결이 겹치면 반경 배율은 곱하고 높이 증가는 더한다.
@@ -69,6 +73,13 @@ struct SorOptions {
 // 입력이 잘못되면 mesh는 그대로 두고 error에 이유(한국어)를 쓴 뒤 false를 돌려준다.
 bool BuildSorMesh(const std::vector<ProfilePoint>& profile, int stepDegrees, MeshData& mesh,
                   std::string& error, const SorOptions& options = {});
+
+// 형상 설정을 프로파일과 별도로 검증한다. 분할 수와 별 꼭짓점 수의 관계는 메시 생성 시 검사한다.
+bool ValidateSorOptions(const SorOptions& options, std::string& error);
+
+// 모델러 입력용. 32분할처럼 도 단위 간격이 정수가 아니어도 한 바퀴를 같은 각도로 나눈다.
+bool BuildSorMeshBySegments(const std::vector<ProfilePoint>& profile, int segments, MeshData& mesh,
+                            std::string& error, const SorOptions& options = {});
 
 // 메시가 차지하는 범위다. 모델 치수 상한(docs/data/README.md)과 원점 위치를 확인할 때 쓴다.
 struct MeshExtent {

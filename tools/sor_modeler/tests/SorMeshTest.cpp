@@ -24,6 +24,7 @@
 namespace {
 
 using prince::BuildSorMesh;
+using prince::BuildSorMeshBySegments;
 using prince::MeshData;
 using prince::ProfilePoint;
 
@@ -78,7 +79,7 @@ bool AllFacesPointOutward(const MeshData& mesh, double centerY)
             cy += mesh.vertices[i].position.y / 3.0;
             cz += mesh.vertices[i].position.z / 3.0;
         }
-        if (n.x * cx + n.y * (cy - centerY) + n.z * cz <= 0.0) {
+        if (!(n.x * cx + n.y * (cy - centerY) + n.z * cz > 0.0)) {
             return false;
         }
     }
@@ -91,7 +92,7 @@ bool AllNormalsUnit(const MeshData& mesh)
         const double length = std::sqrt(static_cast<double>(v.normal.x) * v.normal.x
                                          + static_cast<double>(v.normal.y) * v.normal.y
                                          + static_cast<double>(v.normal.z) * v.normal.z);
-        if (std::fabs(length - 1.0) > 1e-5) {
+        if (!(std::fabs(length - 1.0) <= 1e-5)) {
             return false;
         }
     }
@@ -152,6 +153,54 @@ void TestCylinder()
     const bool builtSquare = BuildSorMesh(Cylinder, 90, square, error);
     Report(builtSquare && square.vertices.size() == 18 && square.triangles.size() == 16,
            "같은 원기둥을 90도(4분할)로 만들면 정점 18개, 삼각형 16개", builtSquare ? Counts(square) : error);
+}
+
+bool SameMesh(const MeshData& a, const MeshData& b)
+{
+    if (a.vertices.size() != b.vertices.size() || a.triangles != b.triangles) {
+        return false;
+    }
+    const auto sameVector = [](const prince::Vec3& lhs, const prince::Vec3& rhs) {
+        return lhs.x == rhs.x && lhs.y == rhs.y && lhs.z == rhs.z;
+    };
+    return std::equal(a.vertices.begin(), a.vertices.end(), b.vertices.begin(),
+                      [&](const prince::MeshVertex& lhs, const prince::MeshVertex& rhs) {
+        return sameVector(lhs.position, rhs.position) && sameVector(lhs.normal, rhs.normal);
+    });
+}
+
+void TestSegments()
+{
+    MeshData mesh;
+    std::string error;
+    const bool built = BuildSorMeshBySegments(Cylinder, 32, mesh, error);
+    constexpr double angle = 3.14159265358979323846 / 16.0;  // 360° / 32 = 11.25°
+    const bool correct = built && mesh.vertices.size() == 130 && mesh.triangles.size() == 128
+                         && std::fabs(mesh.vertices[2].position.x - 0.3 * std::cos(angle)) < 1e-6
+                         && std::fabs(mesh.vertices[2].position.z + 0.3 * std::sin(angle)) < 1e-6
+                         && AllFacesPointOutward(mesh, 0.5) && AllNormalsUnit(mesh);
+    Report(correct, "32분할 원기둥: 11.25° 회전, 정점 130개, 삼각형 128개, 바깥쪽 단위 법선",
+           built ? Counts(mesh) : error);
+
+    const MeshData original = mesh;
+    for (const int segments : {2, 361}) {
+        error.clear();
+        const bool accepted = BuildSorMeshBySegments(Cylinder, segments, mesh, error);
+        Report(built && !accepted && !error.empty() && SameMesh(mesh, original),
+               std::to_string(segments) + "분할을 거부하고 기존 메시를 유지한다", error);
+    }
+
+    prince::SorOptions wave;
+    wave.waves.emplace_back();
+    error.clear();
+    const bool zeroAccepted = BuildSorMeshBySegments(Cylinder, 32, mesh, error, wave);
+    Report(built && zeroAccepted && SameMesh(mesh, original), "기준 반경 0인 기본 물결은 메시를 그대로 유지한다", error);
+
+    wave.waves.front().minRadius = -0.1f;
+    error.clear();
+    const bool negativeAccepted = BuildSorMeshBySegments(Cylinder, 32, mesh, error, wave);
+    Report(built && !negativeAccepted && !error.empty() && SameMesh(mesh, original),
+           "기준 반경이 음수인 물결을 거부하고 기존 메시를 유지한다", error);
 }
 
 void TestDirectionAndShapes()
@@ -424,6 +473,7 @@ int main()
 #endif
     TestSteps();
     TestCylinder();
+    TestSegments();
     TestDirectionAndShapes();
     TestInvalidInput();
     TestSaveAndLoad();
