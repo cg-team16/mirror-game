@@ -2,6 +2,8 @@
 
 2D 프로파일의 점 `(r, y)`를 Y축으로 회전시켜 정점, 삼각형 인덱스, 단위 법선을 만든다. 편집한 윤곽은 오른쪽 3D 화면에서 실시간으로 확인한다. 저장과 게임 로딩에는 [SOR_MESH v1](../../docs/data/mesh-format.md)을 사용한다.
 
+빌드한 모델러는 저장소 루트에서 `.\output\the-little-prince\SorModeler.exe`로 실행한다. 모델러는 `ModelPresets.cpp`의 내장 프리셋으로 단독 실행된다. [빌드 및 실행](../../README.md#sor-모델러-시작)
+
 ## 화면에서 조작하기
 
 - **프리셋**에서 장미, 별, 모자, 가로등을 선택한다. 분할 수, 순서대로 연결할 점, 세우기와 별 단면, 둘레 물결을 편집 값으로 불러온다. **새 프로파일**은 점과 형상 설정을 비우고 24분할로 시작한다.
@@ -13,7 +15,7 @@
 
 ## 기존 프리셋과 게임 연동
 
-저장소 루트에서 `out\build\windows-debug\bin\SorModeler.exe --export assets\models`를 실행하면 편집 창 없이 프리셋 4개를 지정한 폴더에 `SOR_MESH 1`로 저장한다. `assets/models/`의 파일은 빌드에서 EXE 옆으로 복사된다.
+저장소 루트에서 `.\output\the-little-prince\SorModeler.exe --export assets\models`를 실행하면 편집 창 없이 기본 프리셋 4개를 저장소의 `assets/models/`에 `SOR_MESH 1`로 저장한다. `--export`의 상대 경로는 현재 작업 디렉터리를 기준으로 해석한다. 게임 빌드가 저장소의 `assets/`를 게임 EXE 옆에 복사하면 게임은 그 안의 `models/`에서 아래 파일들을 읽는다.
 
 | 프리셋 | 분할 수 (N) | 회전 간격 | 주요 형상 설정 | 반경 / 높이 |
 | --- | ---: | ---: | --- | --- |

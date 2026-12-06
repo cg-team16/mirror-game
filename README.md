@@ -8,6 +8,30 @@
 .\output\the-little-prince\TheLittlePrince.exe
 ```
 
+## SOR 모델러 시작
+
+모델러를 이미 빌드했다면 저장소 루트에서 다음 명령을 실행한다.
+
+```powershell
+.\output\the-little-prince\SorModeler.exe
+```
+
+모델러를 빌드하려면 **x64 Native Tools Command Prompt for VS**에서 저장소 루트로 이동해 다음 명령을 실행한다.
+
+```bat
+cmake --preset windows-release
+cmake --build --preset windows-release --target SorModeler
+```
+
+코드 진입점은 `tools/sor_modeler/main.cpp`의 `wWinMain`이다. 모델러는 `ModelPresets.cpp`의 내장 프리셋으로 단독 실행된다. [모델러 사용법](tools/sor_modeler/README.md)
+
+| 동작 | 데이터 경로 |
+| --- | --- |
+| 모델러에서 저장 | **.dat 저장**으로 선택한 위치에 메시를 쓴다. `--export <폴더>`로 지정한 상대 경로는 현재 작업 디렉터리를 기준으로 해석한다. |
+| 게임에서 모델 불러오기 | 게임 EXE 옆 `assets/models/`에서 `rose.dat`, `star.dat`, `hat.dat`, `lamp.dat`를 읽는다. |
+
+수정한 모델을 게임에 반영하려면 저장소의 `assets/models/`에 해당 파일명으로 저장하고 `TheLittlePrince` 타깃을 다시 빌드한다. 게임 빌드가 저장소의 `assets/`를 `output/the-little-prince/assets/`로 복사한다.
+
 ## 새 Windows PC에서 빌드하고 실행
 
 1. Windows x64에서 Git for Windows와 Visual Studio를 설치한다. Visual Studio Installer에서 **C++를 사용한 데스크톱 개발** 워크로드를 선택하고, 설치 항목에 **MSVC x64/x86 빌드 도구**, **Windows SDK**, **Windows용 C++ CMake 도구**가 포함됐는지 확인한다. 이 프로젝트는 CMake 3.25 이상과 Ninja로 빌드한다. [Git for Windows](https://gitforwindows.org/) · [Visual Studio 설치 안내](https://learn.microsoft.com/cpp/build/cmake-projects-in-visual-studio#installation)
