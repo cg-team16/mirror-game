@@ -1,6 +1,7 @@
 #include "ProfileViewport.h"
 
 #include <algorithm>
+#include <limits>
 
 namespace prince {
 
@@ -12,8 +13,12 @@ bool ProfileViewport::Contains(int x, int y) const
 ProfilePoint ProfileViewport::ToProfile(double x, double y) const
 {
     // 가운데 회전축의 반경은 0이다. 창의 위쪽 좌표가 더 큰 모델 높이에 해당한다.
-    return {static_cast<float>((x - width * 0.5) / pixelsPerMeter),
-            static_cast<float>(centerHeight + (height * 0.5 - y) / pixelsPerMeter)};
+    const double radius = (x - width * 0.5) / pixelsPerMeter;
+    const double heightAtPixel = centerHeight + (height * 0.5 - y) / pixelsPerMeter;
+    // 극단적으로 멀리 맞춘 화면에서도 클릭 결과를 프로파일 좌표의 유한한 범위로 제한한다.
+    constexpr double limit = std::numeric_limits<float>::max();
+    return {static_cast<float>(std::clamp(radius, -limit, limit)),
+            static_cast<float>(std::clamp(heightAtPixel, -limit, limit))};
 }
 
 ProfilePixel ProfileViewport::ToPixel(const ProfilePoint& point) const

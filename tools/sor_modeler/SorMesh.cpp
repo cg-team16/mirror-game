@@ -199,7 +199,7 @@ RingShape ShapeAt(const SorOptions& options, std::uint32_t slice, double theta, 
     return shape;
 }
 
-Ring AddRing(MeshData& mesh, const ProfilePoint& point, int stepDegrees, std::uint32_t slices,
+Ring AddRing(MeshData& mesh, const ProfilePoint& point, double stepDegrees, std::uint32_t slices,
              const SorOptions& options)
 {
     Ring ring;
@@ -350,18 +350,16 @@ bool IsValidSorStep(int stepDegrees)
     return stepDegrees > 0 && stepDegrees <= 120 && 360 % stepDegrees == 0;
 }
 
-bool BuildSorMesh(const std::vector<ProfilePoint>& profile, int stepDegrees, MeshData& mesh,
-                  std::string& error, const SorOptions& options)
+bool IsValidSorSegmentCount(int segments)
 {
-    if (!IsValidSorStep(stepDegrees)) {
-        error = "회전 간격 " + std::to_string(stepDegrees)
-                + "도는 쓸 수 없다. 360의 약수이면서 120도 이하여야 한다(예: 10, 15, 30, 45, 60, 72, 90, 120)";
-        return false;
-    }
+    return segments >= MinSorSegments && segments <= MaxSorSegments;
+}
+
+bool ValidateSorOptions(const SorOptions& options, std::string& error)
+{
     if (options.starPoints != 0) {
-        // 별 단면은 바깥·안쪽 꼭짓점이 번갈아 와야 하므로 둘레 분할 수가 꼭짓점 수의 2배여야 한다.
-        if (options.starPoints < 3 || stepDegrees * options.starPoints * 2 != 360) {
-            error = "별 모드에서는 꼭짓점이 3개 이상이고 회전 간격이 180 / 꼭짓점 수여야 한다(꼭짓점 5개면 36도)";
+        if (options.starPoints < 3 || options.starPoints > MaxSorSegments / 2) {
+            error = "별의 꼭짓점 수는 3~180이어야 한다";
             return false;
         }
         if (!(options.starInnerRatio > 0.0f && options.starInnerRatio <= 1.0f)) {
@@ -374,16 +372,46 @@ bool BuildSorMesh(const std::vector<ProfilePoint>& profile, int stepDegrees, Mes
         const bool valid = wave.count >= 1 && wave.sharpness >= 0.1f && wave.lobeWidth > 0.0f
                            && wave.lobeWidth <= 1.0f && wave.radiusDepth >= 0.0f
                            && wave.radiusDepth < 1.0f && wave.fromHeight <= wave.toHeight
+                           && std::isfinite(wave.minRadius) && wave.minRadius >= 0.0f
                            && (wave.lift == 0.0f || wave.liftRadius > wave.minRadius)
                            && wave.tiltDegrees >= -80.0f && wave.tiltDegrees <= 80.0f;
         if (!valid) {
-            error = "둘레 물결 " + std::to_string(i) + "번이 잘못됐다. 개수 1 이상, 뾰족함 0.1 이상, 볼록한 곳 비율 0~1, 반경 깊이 0 이상 1 미만, "
-                    "시작 높이 ≤ 끝 높이, lift를 쓰면 liftRadius > minRadius, 기울기는 −80 ~ 80도여야 한다";
+            error = "둘레 물결 " + std::to_string(i + 1) + "번이 잘못됐다. 개수 1 이상, 뾰족함 0.1 이상, 볼록한 곳 비율 0 초과 1 이하, "
+                    "반경 감소 비율 0 이상 1 미만, 시작 높이 ≤ 끝 높이, 기준 반경은 유한한 0 이상, "
+                    "들림 높이를 쓰면 최대 들림 반경 > 기준 반경, 기울기는 −80 ~ 80도여야 한다";
             return false;
         }
     }
     if (!options.waves.empty() && options.starPoints > 0) {
         error = "별 단면 모드와 둘레 물결은 함께 쓸 수 없다";
+        return false;
+    }
+    return true;
+}
+
+bool BuildSorMesh(const std::vector<ProfilePoint>& profile, int stepDegrees, MeshData& mesh,
+                  std::string& error, const SorOptions& options)
+{
+    if (!IsValidSorStep(stepDegrees)) {
+        error = "회전 간격 " + std::to_string(stepDegrees)
+                + "도는 쓸 수 없다. 360의 약수이면서 120도 이하여야 한다(예: 10, 15, 30, 45, 60, 72, 90, 120)";
+        return false;
+    }
+    return BuildSorMeshBySegments(profile, 360 / stepDegrees, mesh, error, options);
+}
+
+bool BuildSorMeshBySegments(const std::vector<ProfilePoint>& profile, int segments, MeshData& mesh,
+                            std::string& error, const SorOptions& options)
+{
+    if (!IsValidSorSegmentCount(segments)) {
+        error = "분할 수는 3~360이어야 한다";
+        return false;
+    }
+    if (!ValidateSorOptions(options, error)) {
+        return false;
+    }
+    if (options.starPoints > 0 && segments != options.starPoints * 2) {
+        error = "별 단면의 분할 수는 꼭짓점 수의 2배여야 한다";
         return false;
     }
 
@@ -395,7 +423,8 @@ bool BuildSorMesh(const std::vector<ProfilePoint>& profile, int stepDegrees, Mes
 
     // 2단계: 각 점을 돌려 정점 고리를 만든다. 꺾인 모서리 점은 고리를 두 개 만들어
     // 아래 선분과 위 선분이 각자의 정점(과 법선)을 갖게 한다.
-    const std::uint32_t slices = static_cast<std::uint32_t>(360 / stepDegrees);
+    const std::uint32_t slices = static_cast<std::uint32_t>(segments);
+    const double stepDegrees = 360.0 / segments;
     MeshData result;
     std::vector<Ring> ringForSegmentBelow(points.size());  // i−1 → i 선분이 위쪽 끝으로 쓰는 고리
     std::vector<Ring> ringForSegmentAbove(points.size());  // i → i+1 선분이 아래쪽 끝으로 쓰는 고리
