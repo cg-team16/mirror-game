@@ -19,12 +19,12 @@
 | 유효한 최소 샘플 | [docs/data/examples/mesh-triangle.dat](../../data/examples/mesh-triangle.dat) | 형식 확인용 삼각형 1개 |
 | SOR 메시 생성 | `tools/sor_modeler/SorMesh.h`, `SorMesh.cpp` · CMake 타깃 `SorMesh` | 프로파일 점 (r, y)를 Y축으로 돌려 정점·삼각형 인덱스·단위 법선을 만든다. 별 단면, 둘레 물결, 세우기 선택 기능 |
 | 모델 설정 | `tools/sor_modeler/ModelPresets.h`, `ModelPresets.cpp` | 장미·별·모자·가로등의 프로파일, 회전 간격, 선택 기능, 치수 상한 |
-| 실행 모델 4개 | `assets/models/rose.dat`, `star.dat`, `hat.dat`, `lamp.dat` | 게임이 읽는 최종 메시. `SorModeler.exe --export assets\models`로 만든다. |
+| 실행 모델 4개 | `assets/models/rose.dat`, `star.dat`, `hat.dat`, `lamp.dat` | 게임이 읽는 최종 메시. 저장소 루트에서 `.\output\the-little-prince\SorModeler.exe --export assets\models`로 만든다. |
 | 메시 검사 프로그램 | `tools/sor_modeler/tests/SorMeshTest.cpp` · CMake 타깃 `SorMeshTest` | 회전 공식, 면 방향, 법선, 모서리 분할, 선택 기능, 모델 4개의 치수·원점을 30가지로 검사 |
 | 메시 검사 기록 | [sormesh-test-result.txt](sormesh-test-result.txt) | Windows x64 · MSVC · windows-debug에서 실행한 출력 |
 | 모델 미리보기 | [sor-models-preview.png](sor-models-preview.png) | 모델러 3D 미리보기(위: 20도, 아래: 75도에서 본 모습) |
 
-모델러 EXE는 `.gitignore`가 `*.exe`를 제외하므로 저장소에 넣지 않는다. 각자 빌드한 뒤 `out/build/windows-debug/bin/`에서 실행한다.
+모델러 EXE는 `.gitignore`가 `*.exe`를 제외하므로 저장소에 넣지 않는다. 각자 빌드한 뒤 `output/the-little-prince/SorModeler.exe`에서 실행한다.
 
 ## 로드 방법
 
@@ -54,7 +54,7 @@ if (!prince::LoadMeshFile(assetFolder / "models" / "rose.dat", roseMesh, error))
 | 최소 샘플 | 검사 코드에서 `mesh-triangle.dat`를 `LoadMeshFile`로 읽는다 | `true`, 정점 3개, 삼각형 1개 |
 | 잘못된 파일 | 법선 길이를 0.5로 바꾼 파일을 읽는다 | `false`, `...:5 [VERTICES] 정점 2번: 법선 길이가 0.5이다...`, 기존 메시 유지 |
 | SOR 메시 생성 | `out\build\windows-debug\bin\SorMeshTest.exe` 실행 | 마지막 줄 `결과: 통과 30개, 실패 0개`, 종료 코드 0 |
-| 모델 내보내기 | 저장소 루트에서 `out\build\windows-debug\bin\SorModeler.exe --export assets\models` | `내보내기 완료` 창에 네 모델의 정점·삼각형 수(아래 표와 같음) |
+| 모델 내보내기 | 저장소 루트에서 `.\output\the-little-prince\SorModeler.exe --export assets\models` | `내보내기 완료` 창에 네 모델의 정점·삼각형 수(아래 표와 같음) |
 | 모델 읽기 | 게임에서 `assets/models/*.dat`를 `LoadMeshFile`로 읽는다 | 모두 `true`, 정점·삼각형 수가 아래 표와 같다 |
 
 ![모델 4개 미리보기](sor-models-preview.png)

@@ -21,4 +21,4 @@ cmake --build --preset windows-release
 
 앱은 포커스·키보드·마우스 이벤트를 받아 플레이어, 세션, 카메라 순으로 갱신한다. 월드는 원근으로 그리고, 그 위에 글자 텍스처가 있는 직교 UI를 그린다. 실제 지면 이동 0.85m마다 또는 착지할 때 `walk.mp3`를, 이륙할 때 `jump.mp3`를, 새 아이템을 모을 때 `item.mp3`를 재생한다. Media Foundation으로 세 MP3를 시작 시 PCM으로 변환하고 XAudio2의 개별 보이스를 사용한다.
 
-다른 위치에서 실행 검증을 하려면 CMake 구성 시 `-DPRINCE_GAME_OUTPUT=<절대 경로>`를 지정한다. `cmake --install`은 제출용 `Bin/`과 `Source/` 구조로 두 실행 파일과 에셋을 설치한다.
+게임과 모델러의 실행 파일을 다른 위치에 출력하려면 CMake 구성 시 `-DPRINCE_GAME_OUTPUT=<절대 경로>`를 지정한다. `cmake --install`은 제출용 `Bin/`과 `Source/` 구조로 두 실행 파일과 에셋을 설치한다.
