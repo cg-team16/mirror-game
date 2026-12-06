@@ -87,21 +87,15 @@ target_link_libraries(TheLittlePrince PRIVATE OpenGlHost MeshIo PlayerMotion Gam
     shell32 gdi32 mfplat mfreadwrite mfuuid ole32 xaudio2
 )
 
-# CG_Prac01의 빌드·링크 단계를 CMake로 재현하고 게임의 공개 실행 경로를 고정한다.
+# 게임과 모델러의 실행 파일을 같은 공개 경로에 둔다.
 # 설치 검증은 이 설정에 관계없이 과제에서 요구한 Bin/Source 구조를 사용한다.
 set(PRINCE_GAME_OUTPUT "${CMAKE_SOURCE_DIR}/output/the-little-prince" CACHE PATH
-    "Escape Mirror executable and assets directory")
-set_target_properties(TheLittlePrince PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PRINCE_GAME_OUTPUT}")
-
-# 자산만 exe 옆에 복사한다. docs 경로는 런타임에서 쓰지 않는다.
-add_custom_target(StageAssets
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets"
-    COMMAND "${CMAKE_COMMAND}" -E copy_directory
-        "${CMAKE_SOURCE_DIR}/assets" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets"
-    VERBATIM
+    "Escape Mirror executables and game assets directory")
+set_target_properties(TheLittlePrince SorModeler PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${PRINCE_GAME_OUTPUT}"
 )
-add_dependencies(SorModeler StageAssets)
 
+# 모델러는 내장 프리셋으로 실행한다. 게임 빌드에서만 실행 데이터인 assets를 복사한다.
 add_custom_target(StageGameAssets
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${PRINCE_GAME_OUTPUT}/assets"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory

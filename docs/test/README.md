@@ -4,7 +4,7 @@
 
 | 순서 | 확인할 동작 | 통과 기준 |
 | --- | --- | --- |
-| 1 · 깨끗한 클론 | 검증할 브랜치를 받아 Debug·Release configure/build | `output/the-little-prince/TheLittlePrince.exe`와 프리셋 `bin/SorModeler.exe`가 열렸다 닫힌다. |
+| 1 · 깨끗한 클론 | 검증할 브랜치를 받아 Debug·Release configure/build | `output/the-little-prince/`의 `TheLittlePrince.exe`와 `SorModeler.exe`가 열렸다 닫힌다. |
 | 시작 화면 | 처음 창이 열린 직후 Enter, 게임 시작과 조작법 클릭, 창 크기 변경 | 초기 텍스처가 준비되고 선택한 화면으로 전환된다. 버튼 표시 위치에서 클릭할 수 있다. |
 | 공용 입력 | 키를 눌렀다 놓고, 모델러에서 커서를 창 밖으로 드래그하고, 게임에서 이동 키를 누른 채 Alt+Tab으로 전환한다. | 누름·뗌이 반영되고 캡처가 풀린다. 창으로 돌아왔을 때 이전 키와 마우스 상태가 이어지지 않는다. |
 | 에셋 경로 | 설치한 EXE를 그 EXE와 다른 작업 폴더에서 실행한다. | `GetAssetFolder(pathError)`가 EXE 옆 `assets/`를 가리키고 공용 로더가 모델 네 개를 읽는다. |
