@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace prince {
 namespace {
@@ -10,7 +11,6 @@ namespace {
 constexpr double PointHitRadius = 8.0;
 constexpr double SegmentHitRadius = 16.0;
 constexpr double SnapRadius = 3.0;
-constexpr int WireframeMinStep = 10;
 
 double DistanceSquared(double x, double y)
 {
@@ -28,7 +28,8 @@ void ProfileEditor::LoadPreset(std::size_t index)
 
     preset_ = &presets[index];
     profile_ = preset_->profile;
-    stepDegrees_ = preset_->stepDegrees;
+    options_ = preset_->options;
+    segments_ = 360 / preset_->stepDegrees;
     selectedPoint_.reset();
     meshDirty_ = true;
     FitProfile();
@@ -38,7 +39,8 @@ void ProfileEditor::NewProfile()
 {
     preset_ = nullptr;
     profile_.clear();
-    stepDegrees_ = DefaultStepDegrees;
+    options_ = {};
+    segments_ = DefaultSegments;
     selectedPoint_.reset();
     meshDirty_ = true;
     FitProfile();
@@ -191,21 +193,37 @@ void ProfileEditor::DeleteSelectedPoint()
     meshDirty_ = true;
 }
 
-void ProfileEditor::ChangeStep(int direction)
+void ProfileEditor::ReplaceProfile(std::vector<ProfilePoint> profile, std::optional<std::size_t> selectedPoint)
 {
-    // 별 단면은 바깥·안쪽 꼭짓점 수와 각도 간격이 한 쌍이다. 프리셋의 고정 간격을 쓴다.
-    if (preset_ != nullptr && preset_->options.starPoints != 0) {
-        return;
-    }
+    profile_ = std::move(profile);
+    selectedPoint_ = selectedPoint && *selectedPoint < profile_.size() ? selectedPoint : std::nullopt;
+    meshDirty_ = true;
+    FitProfile();
+}
 
-    const int increment = direction < 0 ? -1 : 1;
-    for (int candidate = stepDegrees_ + increment; candidate >= 1 && candidate <= 120; candidate += increment) {
-        if (IsValidSorStep(candidate)) {
-            stepDegrees_ = candidate;
-            meshDirty_ = true;
-            return;
-        }
+bool ProfileEditor::SetSegments(int segments)
+{
+    if (!IsValidSorSegmentCount(segments) || options_.starPoints != 0) {
+        return false;
     }
+    if (segments != segments_) {
+        segments_ = segments;
+        meshDirty_ = true;
+    }
+    return true;
+}
+
+bool ProfileEditor::SetOptions(SorOptions options, std::string& error)
+{
+    if (!ValidateSorOptions(options, error)) {
+        return false;
+    }
+    if (options.starPoints != 0) {
+        segments_ = options.starPoints * 2;
+    }
+    options_ = std::move(options);
+    meshDirty_ = true;
+    return true;
 }
 
 void ProfileEditor::RefreshMesh()
@@ -215,11 +233,9 @@ void ProfileEditor::RefreshMesh()
     }
 
     // 프레임 사이에 발생한 편집을 한 번에 반영한다. 오류가 나면 저장·미리보기에서 해당 메시를 제외한다.
-    // BuildSorMesh가 실패 시 이전 메시를 보존하므로 meshReady_로 현재 윤곽의 유효성을 구분한다.
-    const SorOptions regularOptions{};
-    const SorOptions& options = preset_ != nullptr ? preset_->options : regularOptions;
+    // 계산이 실패 시 이전 메시를 보존하므로 meshReady_로 현재 윤곽의 유효성을 구분한다.
     meshError_.clear();
-    meshReady_ = BuildSorMesh(profile_, stepDegrees_, mesh_, meshError_, options);
+    meshReady_ = BuildSorMeshBySegments(profile_, segments_, mesh_, meshError_, options_);
     if (meshReady_) {
         ++meshVersion_;
     }
@@ -238,7 +254,6 @@ ModelerViewState ProfileEditor::View(float yawDegrees) const
     view.mesh = CurrentMesh();
     view.meshVersion = meshVersion_;
     view.yawDegrees = yawDegrees;
-    view.showWireframe = stepDegrees_ >= WireframeMinStep;
     view.profileViewport = &viewport_;
     view.selectedPoint = selectedPoint_;
     return view;

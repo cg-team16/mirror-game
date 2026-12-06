@@ -14,7 +14,7 @@ endif()
 # CRT를 실행파일에 정적으로 연결해 제출 PC의 추가 설치를 줄인다.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set(CMAKE_CXX_EXTENSIONS OFF)
-add_compile_options(/W4 /utf-8 /permissive-)
+add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/W4;/utf-8;/permissive->")
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
 # 공용 플랫폼 타깃에 EXE 기준 에셋 경로를 포함해 두 실행 파일에서 사용한다.
@@ -39,13 +39,17 @@ target_include_directories(SorMesh PUBLIC tools/sor_modeler)
 target_link_libraries(SorMesh PUBLIC MeshIo)
 
 # 모델러는 공용 창에 편집 상태와 그리기를 연결한다. 파일 저장 대화상자는 Windows 공용 대화상자를 쓴다.
+enable_language(RC)
 add_executable(SorModeler WIN32
     tools/sor_modeler/main.cpp
+    tools/sor_modeler/ModelerControls.cpp
+    tools/sor_modeler/ModelerDialogs.cpp
+    tools/sor_modeler/ModelerDialogs.rc
     tools/sor_modeler/ModelerView.cpp
     tools/sor_modeler/ProfileEditor.cpp
     tools/sor_modeler/ProfileViewport.cpp
 )
-target_link_libraries(SorModeler PRIVATE OpenGlHost MeshIo SorMesh comdlg32)
+target_link_libraries(SorModeler PRIVATE OpenGlHost MeshIo SorMesh comdlg32 comctl32)
 
 # ① 메시 입출력 검사용 콘솔 프로그램이다. 제출용 install 대상에는 넣지 않는다.
 add_executable(MeshIoTest tools/sor_modeler/tests/MeshIoTest.cpp)
@@ -114,3 +118,4 @@ install(DIRECTORY assets/ DESTINATION Bin/assets
 install(DIRECTORY src tools DESTINATION Source
     FILES_MATCHING PATTERN "*.cpp" PATTERN "*.h"
 )
+install(FILES tools/sor_modeler/ModelerDialogs.rc DESTINATION Source/tools/sor_modeler)
