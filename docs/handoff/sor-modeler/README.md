@@ -4,8 +4,8 @@
 | --- | --- |
 | 보내는 역할 → 받는 역할 | ① SOR 모델러 → ② 미로 월드(로더 사용), ④ 통합(오류 전달·검증) |
 | 형식 버전 | `SOR_MESH 1` · [메시 형식](../../data/mesh-format.md) |
-| 브랜치·커밋 | `feat/sor-modeler` · PR #1 공용 로더·저장(`afc3038`, `e2fd2cf`) · PR #2 SOR 메시 생성과 모델 4개(`8cf4d59` 선택 기능, `508a6f0` 모델 설정·미리보기·내보내기, `0b0ca72` 메시 검사, `5e58601` 모델 파일) |
-| 이번 전달 범위 | PR #1: 공용 `.dat` 로더·저장과 검사 결과. PR #2: 프로파일 → Y축 회전 → 인덱스 → 법선 계산, 모델 4개(`assets/models/`), 모델러 미리보기·내보내기, 검사 결과 |
+| 초기 인수인계 | `feat/sor-modeler` · PR #1 공용 로더·저장(`afc3038`, `e2fd2cf`) · PR #2 SOR 생성과 모델 4개(`8cf4d59` 형상 옵션, `508a6f0` 프리셋·미리보기·내보내기, `0b0ca72` 메시 검사, `5e58601` 모델 파일) |
+| 후속 변경 | `72151a8` 프로파일·회전 편집 · `1218536` 게임과 모델러의 실행 폴더 통합 |
 
 이 폴더는 팀원이 읽고 확인하는 자료다. 게임과 모델러는 실행 중에 이 폴더를 읽지 않는다. 실행용 모델은 [`assets/models/`](../../../assets/README.md)에 둔다.
 
@@ -20,8 +20,8 @@
 | SOR 메시 생성 | `tools/sor_modeler/SorMesh.h`, `SorMesh.cpp` · CMake 타깃 `SorMesh` | 프로파일 점 (r, y)를 Y축으로 돌려 정점·삼각형 인덱스·단위 법선을 만든다. 별 단면, 둘레 물결, 세우기 선택 기능 |
 | 모델 설정 | `tools/sor_modeler/ModelPresets.h`, `ModelPresets.cpp` | 장미·별·모자·가로등의 프로파일, 회전 간격, 선택 기능, 치수 상한 |
 | 실행 모델 4개 | `assets/models/rose.dat`, `star.dat`, `hat.dat`, `lamp.dat` | 게임이 읽는 최종 메시. 저장소 루트에서 `.\output\the-little-prince\SorModeler.exe --export assets\models`로 만든다. |
-| 메시 검사 프로그램 | `tools/sor_modeler/tests/SorMeshTest.cpp` · CMake 타깃 `SorMeshTest` | 회전 공식, 면 방향, 법선, 모서리 분할, 선택 기능, 모델 4개의 치수·원점을 30가지로 검사 |
-| 메시 검사 기록 | [sormesh-test-result.txt](sormesh-test-result.txt) | Windows x64 · MSVC · windows-debug에서 실행한 출력 |
+| 메시 검사 프로그램 | `tools/sor_modeler/tests/SorMeshTest.cpp` · CMake 타깃 `SorMeshTest` | 회전 공식, 분할 수 입력, 면 방향, 법선, 형상 옵션, 네 모델의 치수·원점을 검사한다. |
+| 메시 검사 기록 | [sormesh-test-result.txt](sormesh-test-result.txt) | 초기 인수인계 당시 Windows x64 Debug 검사 30건의 출력. 현재 검사 명령과 결과는 [자동 검사](../../test/README.md#자동-검사)에 있다. |
 | 모델 미리보기 | [sor-models-preview.png](sor-models-preview.png) | 모델러 3D 미리보기(위: 20도, 아래: 75도에서 본 모습) |
 
 모델러 EXE는 `.gitignore`가 `*.exe`를 제외하므로 저장소에 넣지 않는다. 각자 빌드한 뒤 `output/the-little-prince/SorModeler.exe`에서 실행한다.
@@ -51,9 +51,9 @@ if (!prince::LoadMeshFile(assetFolder / "models" / "rose.dat", roseMesh, error))
 | 확인 | 방법 | 기대 결과 |
 | --- | --- | --- |
 | 로더 규칙 | `cmake --build --preset windows-debug` 후 `out\build\windows-debug\bin\MeshIoTest.exe` 실행 | 마지막 줄 `결과: 통과 21개, 실패 0개`, 종료 코드 0 |
-| 최소 샘플 | 검사 코드에서 `mesh-triangle.dat`를 `LoadMeshFile`로 읽는다 | `true`, 정점 3개, 삼각형 1개 |
+| 최소 샘플 | `MeshIoTest`가 `mesh-triangle.dat`와 같은 내용의 임시 파일을 만들어 `LoadMeshFile`로 읽는다 | `true`, 정점 3개, 삼각형 1개 |
 | 잘못된 파일 | 법선 길이를 0.5로 바꾼 파일을 읽는다 | `false`, `...:5 [VERTICES] 정점 2번: 법선 길이가 0.5이다...`, 기존 메시 유지 |
-| SOR 메시 생성 | `out\build\windows-debug\bin\SorMeshTest.exe` 실행 | 마지막 줄 `결과: 통과 30개, 실패 0개`, 종료 코드 0 |
+| SOR 메시 생성 | `out\build\windows-debug\bin\SorMeshTest.exe` 실행 | 32분할(11.25°)과 분할 범위를 포함해 모든 검사 통과, 종료 코드 0 |
 | 모델 내보내기 | 저장소 루트에서 `.\output\the-little-prince\SorModeler.exe --export assets\models` | `내보내기 완료` 창에 네 모델의 정점·삼각형 수(아래 표와 같음) |
 | 모델 읽기 | 게임에서 `assets/models/*.dat`를 `LoadMeshFile`로 읽는다 | 모두 `true`, 정점·삼각형 수가 아래 표와 같다 |
 
@@ -75,12 +75,10 @@ if (!prince::LoadMeshFile(assetFolder / "models" / "rose.dat", roseMesh, error))
 
 - 장미는 줄기 끝(반경 1.25 cm)이 원점에 닿는다. 꽃잎 5장과 잎이 둘레에 고르게 퍼져 있지 않아 전체 범위의 가운데는 축에서 약 9 mm 벗어나지만, 회전축과 바닥 접점 중심은 원점이다. `R_y`로 돌리면 줄기를 축으로 돈다.
 - 별은 회전체를 세운 모델이라 앞(+Z)에서 보면 별 모양이다. 아래 두 꼭짓점이 바닥에 닿는다.
-- `SOR_MESH 1`에는 색이 없어 모델마다 재질 하나로 그린다. 장미 꽃과 줄기의 색을 나누려면 ②·④와 방법(높이로 색 구분, 파일 분리 등)을 정한다.
+- `SOR_MESH 1`은 위치·법선·삼각형만 저장한다. 게임에서 장미·별·모자는 모델별 재질로, 가로등은 금속과 발광 유리로 나누어 그린다. [월드 렌더링](../../../src/world/README.md)
 
-## 다음 전달 예정
+## 편집한 모델을 게임에서 확인하기
 
-| 전달 | 내용 |
-| --- | --- |
-| 모델러 입력 | 마우스로 프로파일 점 추가·이동·삭제, 회전 간격 입력, 저장. 지금은 모델 4개와 회전 간격을 자동으로 바꿔 보여 준다. ①이 `OpenGlInputCallbacks`의 키·버튼·커서 콜백을 등록해 편집을 연결한다. [입력 API](../../api/README.md#창과-입력) |
-| 곡선 프로파일 | 입력한 점을 Bezier 또는 Spline으로 보간해 프로파일을 만든다(과제의 가산점 항목). |
-| 모델 형태 확정 | 미리보기를 팀이 확인한 뒤 고칠 점을 반영해 다시 내보내고 이 문서의 표를 갱신한다. |
+1. 모델러에서 프리셋을 선택하거나 **새 프로파일**을 연다. 마우스로 점을 추가·이동·삭제하거나 **점 좌표**에서 수치를 편집한다. 분할 수나 회전 간격을 바꾸면 미리보기에 반영된다. [모델러 조작법](../../../tools/sor_modeler/README.md)
+2. **.dat 저장**으로 현재 메시를 저장한다. 게임에 반영할 때는 `assets/models/`에서 해당 역할의 파일명(예: `hat.dat`)을 선택한다. `--export`는 네 기본 프리셋을 일괄 생성하므로 편집본을 보관한 경로에 실행하면 같은 이름의 파일을 덮어쓴다.
+3. `TheLittlePrince` 타깃을 빌드하고 게임을 다시 실행한다. `--fixture`에서 네 모델의 위치와 수정한 형상을 확인할 수 있다. [검증 절차](../../test/README.md)

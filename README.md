@@ -2,11 +2,17 @@
 
 ## 게임 시작
 
+제출용 `Program.zip`을 받았다면 Windows에서 **모두 압축 풀기**를 선택한 뒤 `Bin/TheLittlePrince.exe`를 더블클릭한다. SOR 모델러는 같은 폴더의 `SorModeler.exe`로 실행한다. 게임이 사용하는 모델·텍스처·효과음은 EXE 옆 `assets/`에 들어 있다. [제출 폴더 구조](docs/workflow.md#최종-제출)
+
 게임을 이미 빌드했다면 저장소 루트에서 다음 명령을 실행한다.
 
 ```powershell
 .\output\the-little-prince\TheLittlePrince.exe
 ```
+
+기본 미로는 시드 1의 6×6 정원이다. 위 명령 끝에 `--seed 42`를 붙이면 다른 배치를 재현하고, `--fixture`를 붙이면 짧은 시연용 3×3 미로를 연다. 두 옵션 중 하나만 사용할 수 있으며 시드는 0~4294967295의 십진 정수다.
+
+시작 화면에서 **게임 시작**을 클릭하거나 Enter를 누른다. WASD 또는 방향키로 이동하고 마우스로 둘러보며 Space로 점프한다. 장미·별·모자를 모두 모은 뒤 열린 문을 통과하면 탈출한다. 결과 화면의 **다시 시작**은 같은 배치로 돌아가고, Esc는 게임을 종료한다.
 
 ## SOR 모델러 시작
 
@@ -23,11 +29,12 @@ cmake --preset windows-release
 cmake --build --preset windows-release --target SorModeler
 ```
 
-코드 진입점은 `tools/sor_modeler/main.cpp`의 `wWinMain`이다. 모델러는 `ModelPresets.cpp`의 내장 프리셋으로 단독 실행된다. [모델러 사용법](tools/sor_modeler/README.md)
+모델러는 `ModelPresets.cpp`의 내장 프리셋으로 단독 실행된다. 프리셋이나 빈 프로파일에서 점을 추가·이동·삭제하고, 분할 수 또는 회전 간격을 바꿔 3D 결과를 확인한다. 예를 들어 32분할은 11.25° 간격이다. 코드 진입점은 `tools/sor_modeler/main.cpp`의 `wWinMain`이다. [모델러 사용법](tools/sor_modeler/README.md)
 
 | 동작 | 데이터 경로 |
 | --- | --- |
-| 모델러에서 저장 | **.dat 저장**으로 선택한 위치에 메시를 쓴다. `--export <폴더>`로 지정한 상대 경로는 현재 작업 디렉터리를 기준으로 해석한다. |
+| 편집한 모델 저장 | **.dat 저장** 또는 Ctrl+S로 현재 메시 한 개를 선택한 위치에 쓴다. |
+| 기본 모델 일괄 내보내기 | `SorModeler.exe --export <폴더>`는 내장 프리셋 네 개를 지정한 폴더에 쓴다. 상대 경로는 현재 작업 디렉터리 기준이며 폴더를 생략하면 현재 폴더에 저장한다. |
 | 게임에서 모델 불러오기 | 게임 EXE 옆 `assets/models/`에서 `rose.dat`, `star.dat`, `hat.dat`, `lamp.dat`를 읽는다. |
 
 수정한 모델을 게임에 반영하려면 저장소의 `assets/models/`에 해당 파일명으로 저장하고 `TheLittlePrince` 타깃을 다시 빌드한다. 게임 빌드가 저장소의 `assets/`를 `output/the-little-prince/assets/`로 복사한다.
@@ -49,11 +56,11 @@ cmake --build --preset windows-release --target SorModeler
 
 ## 게임 소개
 
-어린 왕자가 우주 속 행성의 정원 미로를 탐험하는 1인칭 OpenGL 게임이다. 입구에서 출발해 장미, 별, 모자를 모두 모으면 출구가 열리고, 열린 출구를 통과하면 탈출에 성공한다. 달과 가로등으로 공간을 밝히고, 별이 박힌 어두운 하늘, 화성 모래 같은 바닥, 정원 벽으로 행성의 분위기를 만든다.
+어린 왕자가 우주 속 행성의 정원 미로를 탐험하는 1인칭 OpenGL 게임이다. 달과 가로등으로 공간을 밝히고, 별이 박힌 어두운 하늘, 화성 모래 같은 바닥, 정원 벽으로 행성의 분위기를 만든다.
 
 `SorModeler.exe`는 장미·별·모자·가로등의 2D 프로파일과 3D 메시를 미리 보고 `.dat`로 내보낼 수 있다. 공용 입력과 실행 에셋 경로는 [플랫폼 API](docs/api/README.md)를 기준으로 역할별 기능에 연결한다.
 
-[팀 개발·통합 가이드 PDF](docs/reference/escape_mirror_team_guide.pdf)에 팀원이 시작할 때 필요한 규칙과 자료를 모았다.
+팀의 초기 역할과 설계는 [팀 개발·통합 가이드 PDF](docs/reference/escape_mirror_team_guide.pdf)에 기록돼 있다.
 
 ## 역할과 브랜치
 

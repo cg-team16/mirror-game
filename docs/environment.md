@@ -24,6 +24,8 @@ cmake --build --preset windows-debug
 
 게임은 `output/the-little-prince/TheLittlePrince.exe`에서 시작한다. 게임 빌드가 같은 폴더의 `assets/`에 모델, 텍스처, 효과음을 복사한다. 시작 화면에서 게임 시작과 조작법을 선택하고 Esc로 닫는다. 모델러는 `output/the-little-prince/SorModeler.exe`에서 열어 2D 프로파일과 3D 메시를 확인한다. `windows-release` 프리셋은 제출 전 검증에 사용한다. [협업과 제출](workflow.md)
 
-설정은 컴퓨터별 절대 경로를 코드에 넣지 않고 프리셋에서 맞춘다. 게임 에셋은 실행 파일 옆 `assets/`를 기준으로 배포한다. `GetAssetFolder(pathError)`는 현재 프로세스의 EXE 위치를 기준으로 이 폴더의 경로를 구한다. [플랫폼 API](api/README.md) 개인 IDE 환경이나 빌드 산출물은 Git에서 제외한다.
+Debug와 Release의 게임·모델러는 기본 출력 폴더를 공유한다. 두 구성을 따로 보관하려면 configure할 때 각 프리셋에 서로 다른 `-DPRINCE_GAME_OUTPUT=<절대 경로>`를 지정한다. 콘솔 검사 프로그램은 프리셋별 `out/build/<프리셋>/bin/`에 생성된다. [자동 검사 명령](test/README.md#자동-검사)
+
+게임 에셋은 실행 파일 옆 `assets/`를 기준으로 배포한다. `GetAssetFolder(pathError)`는 현재 프로세스의 EXE 위치를 기준으로 이 폴더의 경로를 구한다. 개인 IDE 환경이나 빌드 산출물은 Git에서 제외한다. [플랫폼 API](api/README.md)
 
 Visual Studio에서 폴더를 여는 방식은 [Microsoft CMake 프로젝트 문서](https://learn.microsoft.com/cpp/build/cmake-projects-in-visual-studio)를 참고한다.

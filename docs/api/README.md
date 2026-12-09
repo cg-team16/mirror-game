@@ -1,17 +1,17 @@
 # C++ 인터페이스 계약
 
-[공용 타입](../../src/shared/README.md)과 [데이터 계약](../data/README.md)을 기준으로 맞춘다. 다음 표는 각 역할이 개발할 호출과 책임이다.
+게임과 모델러는 아래 인터페이스를 통해 [공용 타입](../../src/shared/README.md)과 [데이터 계약](../data/README.md)을 공유한다.
 
 | 계약 | 제공 → 사용 | 입력 | 출력·실패 |
 | --- | --- | --- | --- |
 | Win32 입력 전달 | ④ 플랫폼 → ①·③ | `OpenGlInputCallbacks`에 필요한 콜백 등록 | 키 상태 변화, 버튼·좌표, 마우스 이동량과 포커스 상실 |
 | 실행 에셋 경로 | ④ 플랫폼 → ④ 앱 → ② | 현재 프로세스의 EXE 위치 | EXE 옆 `assets/` 경로와 조회 결과 |
-| SOR 메시 생성 | ① 모델러 | 2D 프로파일, 회전 간격과 선택 기능 | 위치·단위 법선·삼각형 인덱스 |
+| SOR 메시 생성 | ① 모델러 | 2D 프로파일, 분할 수 또는 정수 각도 간격, 형상 옵션 | 위치·단위 법선·삼각형 인덱스 |
 | 메시 저장·로드 | ① → ② | `.dat` 경로, 저장 시 `MeshData` | 위치·법선·삼각형 메시 또는 오류의 경로·행·구역·이유 |
-| 미로 생성 | ④ → ②·③ | seed, 행·열 | `MazeLayout`. 벽 양면, 배치 및 출구의 도달성을 먼저 확인한다. |
-| 월드 렌더링 | ② ← ①·③·④ | `SceneView`, 카메라, 초기화 때 한 번씩 로드한 메시 | 한 프레임. 모델 매핑 오류를 초기화 단계에서 ④에게 전달한다. |
-| 플레이어 이동 | ③ → ④ | 프레임 입력·시간, `MazeLayout`, 이전 pose, 출구 잠금 | 갱신한 `PlayerPose`와 View/Projection. 충돌 시 이동을 제한한다. |
-| 게임 진행 | ④ → ②·③ | 갱신한 pose와 배치 | 수집 마스크, 출구 잠금, 탈출 여부. ②에 읽기용 `SceneView`를 전달한다. |
+| 미로 생성 | ④ → ②·③ | `GenerateMazeLayout(std::uint32_t seed)` | 6×6 배치를 담은 `std::optional<MazeLayout>`. 도달할 수 없는 셀이 있거나 수집품 후보가 세 칸 미만이면 빈 값이다. `MakeFixtureMazeLayout()`은 고정 3×3 `MazeLayout`을 반환한다. |
+| 월드 렌더링 | ② ← ①·③·④ | `WorldRenderer::Draw(scene, camera, width, height)` | 한 프레임을 그린다. `LoadModels`는 창을 열기 전에, `LoadTextures`는 첫 WGL 프레임에서 호출하며 실패 시 파일과 원인을 앱에 전달한다. |
+| 플레이어 이동·카메라 | ③ → ④ | `StepPlayer(previous, input, dt, layout, exitUnlocked)` | 충돌 보정 후 `PlayerPose`를 반환한다. `MakeCameraMatrices(pose, width, height)`로 View/Projection을 구한다. |
+| 게임 진행 | ④ → ②·③ | `GameSession::Advance(previousFeet, currentFeet)` | 수집 또는 탈출 상태가 바뀌면 `true`를 반환한다. `MakeSceneView(pose)`가 레이아웃 참조·자세·수집 마스크·출구 개방 여부를 묶고, 앱은 `HasEscaped()`로 탈출을 확인한다. |
 
 `MazeLayout`은 라운드 동안 ④가 소유한다. `SceneView`에 들어간 레이아웃 참조는 해당 프레임밖에 저장하지 않는다. 월드·플레이어가 배치 원본을 변경하지 않는다. 경로, 크기, 좌표 부호, 역할 식별자를 바꾸는 PR에는 영향받는 모듈, 갱신된 예시, 검증 결과를 함께 올린다.
 
@@ -54,12 +54,14 @@ const auto assetFolder = prince::GetAssetFolder(pathError);
 | 헤더 | 함수 | 계약 |
 | --- | --- | --- |
 | `tools/sor_modeler/SorMesh.h` | `IsValidSorStep(stepDegrees)` | 간격이 360의 양의 정수 약수이고 120도 이하이면 `true`를 반환한다. |
+| `tools/sor_modeler/SorMesh.h` | `IsValidSorSegmentCount(segments)` · `BuildSorMeshBySegments(profile, segments, mesh, error, options)` | 편집기는 3~360의 정수 분할 수를 사용한다. 각도 간격은 `360° / segments`이며 32분할은 11.25°다. 생성 실패 시 기존 메시를 보존한다. |
+| `tools/sor_modeler/SorMesh.h` | `ValidateSorOptions(options, error)` | 별 단면과 둘레 물결의 설정을 검사한다. 별 단면과 물결은 각각 단독으로 사용하며, 별의 분할 수와 꼭짓점 수 관계는 메시 생성 시 검사한다. |
 | `tools/sor_modeler/SorMesh.h` | `BuildSorMesh(profile, stepDegrees, mesh, error, options)` | 미터 단위 `(반경, 높이)` 점을 Y축으로 회전한다. 성공하면 `mesh`를 갱신한다. 실패하면 `mesh`를 보존하고 `error`에 이유를 쓴다. `SorOptions`로 별 단면, 둘레 방향 변형, 세우기를 지정할 수 있다. |
 | `tools/sor_modeler/SorMesh.h` | `MeasureMesh(mesh)` | `MeshExtent`에 최저·최고 Y, XZ 최대 반경과 XZ 범위의 중심을 반환한다. |
 | `tools/sor_modeler/ModelPresets.h` | `GetModelPresets()` | 장미·별·모자·가로등의 프로파일, 파일명, 회전 간격, 치수 상한을 순서대로 제공한다. |
-| `tools/sor_modeler/ModelerView.h` | `DrawModelerView(width, height, state)` | `ModelerViewState`의 프로파일과 메시로 2D·3D 화면을 그린다. 메시를 다시 생성한 경우 호출자가 `meshVersion`을 올린다. |
+| `tools/sor_modeler/ModelerView.h` | `DrawModelerView(width, height, top, bottom, state)` | 위·아래 조작 영역의 높이를 제외하고 2D 프로파일과 3D 메시를 그린다. `ProfileEditor`가 미리보기의 `meshVersion`을 관리한다. |
 | `shared/MeshIo.h` | `SaveMeshFile(path, mesh, error)` | 검증한 메시를 `SOR_MESH 1`로 저장한다. 실패 시 `MeshIoError`에 원인을 넣고 `false`를 반환한다. |
 | `shared/MeshIo.h` | `LoadMeshFile(path, mesh, error)` | `.dat`를 읽는다. 성공 시 메시를 갱신하며 실패 시 기존 메시를 보존한다. |
 | `shared/MeshIo.h` | `ValidateMeshData(mesh, error)` · `FormatMeshIoError(error)` | 파일을 열기 전에 메시를 검증하고, 오류의 경로·줄 번호·구역·사유를 한 줄로 만든다. |
 
-별 단면을 사용할 때는 간격을 `180 / starPoints`에 맞춘다. 네 프리셋의 정확한 치수와 내보내기 명령은 [SOR 인수인계](../handoff/sor-modeler/README.md)를 따른다.
+별 단면에서는 꼭짓점 수(3~180)의 두 배가 분할 수다. 편집기에서 꼭짓점 수를 바꾸면 분할 수와 간격도 함께 바뀐다. 기본 프리셋의 치수와 내보내기 명령은 [SOR 인수인계](../handoff/sor-modeler/README.md)에 있다.

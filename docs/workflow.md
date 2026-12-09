@@ -35,18 +35,32 @@ PR 본문에는 기능과 역할, 규격 변화, 실행한 빌드와 확인 절�
 
 ## 최종 제출
 
-팀장이 [E2E 확인표](test/README.md)를 완료하고 새 폴더에 Release를 설치한다. 아래는 PowerShell 기준이다.
+```text
+Program.zip
+├── Source/
+│   ├── src/                게임 원본 소스 (.cpp, .h)
+│   └── tools/sor_modeler/  모델러 원본 소스 (.cpp, .h, 대화상자 .rc)
+└── Bin/
+    ├── TheLittlePrince.exe
+    ├── SorModeler.exe
+    └── assets/
+        ├── models/         rose.dat, star.dat, hat.dat, lamp.dat
+        ├── textures/       floor.bmp, wall.bmp, sky.bmp
+        └── sound/          walk.mp3, jump.mp3, item.mp3
+```
+
+팀장이 [E2E 확인표](test/README.md)를 완료하고 새 폴더에 Release를 설치한다. 기본 설정에서는 Debug와 Release가 같은 EXE 경로를 사용하므로 제출 직전에 Release로 다시 빌드한다. 아래 명령은 MSVC x64 환경이 설정된 PowerShell에서 실행한다.
 
 ~~~powershell
 cmake --preset windows-release
-cmake --build --preset windows-release
+cmake --build --preset windows-release --clean-first
 cmake --install out/build/windows-release --prefix dist/Program
 Compress-Archive -Path dist/Program/Source,dist/Program/Bin -DestinationPath Program.zip
 ~~~
 
 | 제출물 | 구성과 확인 |
 | --- | --- |
-| `Program.zip` | `Source/`에 `.cpp`, `.h`를, `Bin/`에 Release EXE들과 `assets/`의 모델링 데이터·텍스처를 넣는다. 새 폴더에 압축을 풀고 EXE를 더블클릭해 검증한다. |
+| `Program.zip` | 새 폴더에 압축을 풀고 `Bin/TheLittlePrince.exe`를 더블클릭해 시작 화면에서 게임에 진입한다. `Bin/SorModeler.exe`도 열어 기본 장미 프리셋이 표시되는지 확인한다. |
 | `Report.pdf` | 표지와 목차를 제외하고 10쪽 이내로 작성한다. 팀원별 구현, AI 활용 및 문제 해결 요약, 검증 결과를 적는다. |
 
 제출 전에 `Bin/assets/models/`에 시연에 사용하는 SOR 메시가 모두 있는지 확인한다. `out/`, `build/`, IDE 캐시와 Debug 산출물은 압축에 포함하지 않는다.
